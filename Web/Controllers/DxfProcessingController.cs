@@ -209,7 +209,7 @@ public class DxfProcessingController : Controller
                 foreach (var e in analysis.Components[member]) AddClone(items, e);
                 foreach (var d in assigned.Dims[member])
                     if (d.Block != null)
-                        foreach (var be in d.Block.Entities) AddClone(items, be);
+                        foreach (var be in d.Block.Entities) AddDimensionClone(items, be);
                 foreach (var t in assigned.Notes[member]) AddClone(items, t);
             }
 
@@ -380,7 +380,7 @@ public class DxfProcessingController : Controller
         foreach (var e in flat)
         {
             var layer = e.Layer.Name;
-            if (e is Dimension d) { if (dimLayers.Contains(layer)) a.Dimensions.Add(d); continue; }
+            if (e is Dimension d) { a.Dimensions.Add(d); continue; }
             if ((e is Text || e is MText) && dimLayers.Contains(layer)) { a.Notes.Add(e); continue; }
             if (!IsSupported(e)) continue;
             if (ignore.Contains(layer) || ignoreRx.Any(r => r.IsMatch(layer))) continue;
@@ -557,7 +557,7 @@ public class DxfProcessingController : Controller
         }
         foreach (var d in a.Dimensions)
             if (d.Block != null && Inside(BoxOfDimension(d), win))
-                foreach (var be in d.Block.Entities) AddClone(list, be);
+                foreach (var be in d.Block.Entities) AddDimensionClone(list, be);
         foreach (var n in a.Notes)
             if (Inside(BoxOf(n), win)) AddClone(list, n);
         return list;
@@ -693,6 +693,15 @@ public class DxfProcessingController : Controller
     private static void AddClone(List<EntityObject> list, EntityObject e)
     {
         if (e.Clone() is EntityObject copy) list.Add(copy);
+    }
+
+    private static void AddDimensionClone(List<EntityObject> list, EntityObject e)
+    {
+        if (e.Clone() is EntityObject copy)
+        {
+            copy.Color = AciColor.Blue;
+            list.Add(copy);
+        }
     }
 
     private static List<EntityObject> DropOutliers(List<EntityObject> items)

@@ -912,7 +912,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
                 {
                     foreach (var be in d.Block.Entities)
                     {
-                        AddClone(items, be);
+                        AddDimensionClone(items, be);
                     }
                 }
             }
@@ -1249,7 +1249,9 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
 
             if (e is Dimension d)
             {
-                if (generic || dimLayers.Contains(layer)) a.Dimensions.Add(d);
+                // Read every DIMENSION in the DXF regardless of its layer; AssignAnnotations
+                // attaches each one to the part its reference points touch.
+                a.Dimensions.Add(d);
                 continue;
             }
 
@@ -1613,7 +1615,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         {
             if (d.Block != null && Inside(BoxOfDimension(d), win))
             {
-                foreach (var be in d.Block.Entities) AddClone(list, be);
+                foreach (var be in d.Block.Entities) AddDimensionClone(list, be);
             }
         }
 
@@ -1757,6 +1759,15 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
     private static void AddClone(List<EntityObject> list, EntityObject e)
     {
         if (e.Clone() is EntityObject copy) list.Add(copy);
+    }
+
+    private static void AddDimensionClone(List<EntityObject> list, EntityObject e)
+    {
+        if (e.Clone() is EntityObject copy)
+        {
+            copy.Color = AciColor.Blue;
+            list.Add(copy);
+        }
     }
 
     private static List<EntityObject> DropOutliers(List<EntityObject> items)
