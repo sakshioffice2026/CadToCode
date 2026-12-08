@@ -211,18 +211,14 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
 
         sheet.Rectangle(x, y, length, height);
 
-        var pitch = Math.Max(length, height) / 28.0;
-        var row = 0;
+        var holeRadius = d.PerforationDiameter / 2.0;
+        var holeX = x + d.PerforationDiameter * 3.0;
 
-        for (var py = y + pitch; py < y + height - pitch / 2.0; py += pitch * 0.87, row++)
-        {
-            var shift = row % 2 == 0 ? 0.0 : pitch / 2.0;
+        sheet.Circle(holeX, y + height * 0.1, holeRadius);
+        sheet.Circle(holeX, y + height * 0.5, holeRadius);
+        sheet.Circle(holeX, y + height * 0.9, holeRadius);
 
-            for (var px = x + pitch + shift; px < x + length - pitch / 2.0; px += pitch)
-            {
-                sheet.Circle(px, py, pitch * 0.3);
-            }
-        }
+        sheet.Text($"HOLES %%C{F(d.PerforationDiameter)} (PATTERN SHOWN PARTIALLY)", x, y + height + th * 1.5);
 
         sheet.HorizontalDimension(x, y, x + length, y, y - th * 3);
         sheet.VerticalDimension(x, y, x, y + height, x - th * 3);

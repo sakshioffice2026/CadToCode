@@ -13,6 +13,11 @@ public static class FabricationDrawingCodes
 public static class FabricationSizeKeys
 {
     public const string InsideDiameter = "inside_diameter";
+    public const string FlangeInner = "flange_id";
+    public const string FlangePcd = "flange_pcd";
+    public const string FlangeOuter = "flange_od";
+    public const string FlangeHoleDia = "flange_hole_dia";
+    public const string FlangeHoleCount = "flange_hole_count";
 }
 
 public sealed class FabricationTitleBlock

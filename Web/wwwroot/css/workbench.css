@@ -998,29 +998,51 @@ dialog.cc-modal {
         box-shadow: 0 0 0 0.2rem var(--cc-accent-soft);
     }
 
-#resultsSection .list-group {
+#resultsSection .list-group,
+#fabSection .list-group {
     border-radius: var(--cc-radius-sm);
     overflow: hidden;
 }
 
-#resultsSection .list-group-item {
+#resultsSection .list-group-item,
+#fabSection .list-group-item {
     background: var(--cc-surface-raised);
     border-color: var(--cc-line);
     color: var(--cc-ink);
 }
 
-    #resultsSection .list-group-item:hover {
+    #resultsSection .list-group-item:hover,
+    #fabSection .list-group-item:hover {
         background: rgba(255, 122, 89, 0.06);
     }
 
-    #resultsSection .list-group-item .cc-btn-ghost {
+    #resultsSection .list-group-item .cc-btn-ghost,
+    #fabSection .list-group-item .cc-btn-ghost,
+    #fabSection #fabZipBtn {
         background: transparent;
-        border-color: var(--cc-line-strong);
+        border: 1px solid var(--cc-line-strong);
         color: var(--cc-ink);
+        text-decoration: none;
+        font-weight: 600;
     }
 
-        #resultsSection .list-group-item .cc-btn-ghost:hover {
+        #resultsSection .list-group-item .cc-btn-ghost:hover,
+        #fabSection .list-group-item .cc-btn-ghost:hover,
+        #fabSection #fabZipBtn:hover {
             background: var(--cc-accent-soft);
             border-color: var(--cc-accent);
             color: #ffffff;
         }
+
+#fabSection #fabZipBtn {
+    margin-left: 0.5rem;
+}
+
+#fabSection #fabWarnings {
+    color: var(--cc-ink-soft);
+}
+
+#resultsSection #zipBtn,
+#fabSection #fabZipBtn {
+    text-decoration: none;
+}

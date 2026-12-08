@@ -514,16 +514,162 @@ public class DxfProcessingController : Controller
             list.Add(e);
         }
 
+        RestrictToMainRegion(a);
         foreach (var small in a.Components.Where(c => c.Value.Count < s.MinEntities).Select(c => c.Key).ToList())
         {
             a.Components.Remove(small);
             a.SkippedSmall.Add(small);
+            RescueIgnoredGeometry(a, s);
         }
 
         ParseCallouts(a, texts, leaders, s);
         return a;
     }
 
+    private static void RestrictToMainRegion(Analysis a)
+    {
+        const double cell = 2000.0;
+        const int link = 3;
+
+        var items = new List<(EntityObject Entity, long Cx, long Cy)>();
+
+        foreach (var e in a.AllGeometry)
+        {
+            var b = BoxOf(e);
+            if (!b.Valid) continue;
+
+            items.Add((
+                e,
+                (long)Math.Floor((b.MinX + b.MaxX) / 2.0 / cell),
+                (long)Math.Floor((b.MinY + b.MaxY) / 2.0 / cell)));
+        }
+
+        if (items.Count == 0) return;
+
+        var counts = new Dictionary<(long, long), int>();
+        foreach (var item in items)
+        {
+            var key = (item.Cx, item.Cy);
+            counts[key] = counts.GetValueOrDefault(key) + 1;
+        }
+
+        var cluster = new Dictionary<(long, long), int>();
+        var totals = new List<int>();
+
+        foreach (var start in counts.Keys.ToList())
+        {
+            if (cluster.ContainsKey(start)) continue;
+
+            var id = totals.Count;
+            totals.Add(0);
+
+            var queue = new Queue<(long, long)>();
+            queue.Enqueue(start);
+            cluster[start] = id;
+
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                totals[id] += counts[cur];
+
+                for (var dx = -link; dx <= link; dx++)
+                {
+                    for (var dy = -link; dy <= link; dy++)
+                    {
+                        var next = (cur.Item1 + dx, cur.Item2 + dy);
+                        if (!counts.ContainsKey(next) || cluster.ContainsKey(next)) continue;
+
+                        cluster[next] = id;
+                        queue.Enqueue(next);
+                    }
+                }
+            }
+        }
+
+        var main = totals.IndexOf(totals.Max());
+
+        var stray = new HashSet<EntityObject>(
+            items.Where(i => cluster[(i.Cx, i.Cy)] != main).Select(i => i.Entity));
+
+        if (stray.Count == 0) return;
+
+        a.AllGeometry.RemoveAll(stray.Contains);
+
+        foreach (var list in a.Components.Values)
+        {
+            list.RemoveAll(stray.Contains);
+        }
+    }
+    private static readonly HashSet<string> RescueLayers =
+        new(StringComparer.OrdinalIgnoreCase) { "0", "DimTitleBlock" };
+
+    private static void RescueIgnoredGeometry(Analysis a, ComponentSettings s)
+    {
+        var candidates = a.IgnoredGeometry
+            .Where(e => RescueLayers.Contains(e.Layer.Name))
+            .ToList();
+
+        if (candidates.Count == 0 || a.Components.Count == 0) return;
+
+        var reach = Math.Max(s.MatchTolerance, 1.0) * 3.0;
+        var boxes = new Dictionary<string, List<Box>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var c in a.Components)
+        {
+            boxes[c.Key] = c.Value.Select(BoxOf).Where(b => b.Valid).ToList();
+        }
+
+        var rescued = new HashSet<EntityObject>();
+
+        for (var pass = 0; pass < 5; pass++)
+        {
+            var movedThisPass = 0;
+
+            foreach (var e in candidates)
+            {
+                if (rescued.Contains(e)) continue;
+
+                var b = BoxOf(e);
+                if (!b.Valid) continue;
+
+                var cx = (b.MinX + b.MaxX) / 2.0;
+                var cy = (b.MinY + b.MaxY) / 2.0;
+
+                string? best = null;
+                var bestDist = reach;
+
+                foreach (var c in boxes)
+                {
+                    foreach (var cb in c.Value)
+                    {
+                        var dist = Math.Min(
+                            cb.DistanceTo(cx, cy),
+                            Math.Min(cb.DistanceTo(b.MinX, b.MinY), cb.DistanceTo(b.MaxX, b.MaxY)));
+
+                        if (dist > bestDist) continue;
+
+                        bestDist = dist;
+                        best = c.Key;
+                    }
+                }
+
+                if (best == null) continue;
+
+                a.Components[best].Add(e);
+                a.AllGeometry.Add(e);
+                boxes[best].Add(b);
+                rescued.Add(e);
+                movedThisPass++;
+            }
+
+            if (movedThisPass == 0) break;
+        }
+
+        if (rescued.Count > 0)
+        {
+            a.IgnoredGeometry.RemoveAll(rescued.Contains);
+        }
+    }
     // -------------------------------------------------------------- callouts
 
     private static string StripMText(string raw)
@@ -695,41 +841,59 @@ public class DxfProcessingController : Controller
             boxes[c.Key] = c.Value.Select(BoxOf).Where(b => b.Valid).ToList();
         }
 
+        const double regionFactor = 30.0;
+
         foreach (var d in a.Dimensions)
         {
             var pts = DimPoints(d);
             string? best = null;
             var bestScore = 0;
+            var bestTotal = double.MaxValue;
+            string? nearKey = null;
+            var nearTotal = double.MaxValue;
+
             foreach (var c in a.Components)
             {
                 var score = 0;
+                var total = 0.0;
+
                 foreach (var p in pts)
-                    if (boxes[c.Key].Any(b => b.DistanceTo(p.X, p.Y) <= s.MatchTolerance)) score++;
-                if (score > bestScore || (score == bestScore && score > 0 && best != null && c.Value.Count < a.Components[best].Count))
+                {
+                    var nearest = double.MaxValue;
+
+                    foreach (var b in boxes[c.Key])
+                    {
+                        var dist = b.DistanceTo(p.X, p.Y);
+                        if (dist < nearest) nearest = dist;
+                        if (nearest <= 0) break;
+                    }
+
+                    if (nearest <= s.MatchTolerance) score++;
+                    total += nearest;
+                }
+
+                if (score > bestScore || (score == bestScore && score > 0 && total < bestTotal))
                 {
                     best = c.Key;
                     bestScore = score;
+                    bestTotal = total;
+                }
+
+                if (total < nearTotal)
+                {
+                    nearKey = c.Key;
+                    nearTotal = total;
                 }
             }
+
+            if (best == null && nearKey != null && pts.Count > 0
+                && nearTotal / pts.Count <= Math.Max(s.MatchTolerance, 1.0) * regionFactor)
+            {
+                best = nearKey;
+            }
+
             if (best == null) res.Unmatched++; else res.Dims[best].Add(d);
         }
-
-        foreach (var n in a.Notes)
-        {
-            var nb = BoxOf(n);
-            if (!nb.Valid) continue;
-            string? best = null;
-            var bestDist = double.MaxValue;
-            foreach (var c in a.Components)
-                foreach (var b in boxes[c.Key])
-                {
-                    var dist = b.DistanceTo(nb.MinX, nb.MinY);
-                    if (dist < bestDist) { bestDist = dist; best = c.Key; }
-                }
-            if (best != null && bestDist <= s.TextMaxDistance) res.Notes[best].Add(n);
-        }
-        return res;
-    }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EntityObject, EntityObject> CloneSources = new();
 

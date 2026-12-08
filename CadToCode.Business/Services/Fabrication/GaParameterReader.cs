@@ -20,52 +20,98 @@ public sealed class GaParameterReader
         ("BLOWER DETAIL", FabricationDrawingCodes.BlowerDetails, "BLOWER DETAILS", false)
     };
 
+    private const int MaxLabelLength = 45;
+
+    private sealed record InsideDim(Dimension Dimension, double Value);
+
     private static readonly Regex DrawingNoRegex =
         new(@"DRG\.?\s*NO\.?\s*:?\s*([A-Za-z0-9\-\.]+)", RegexOptions.IgnoreCase);
 
-    private static readonly Regex JobNoRegex = new(@"\bJ\d{4,6}\b", RegexOptions.IgnoreCase);
+    private static readonly Regex JobNoRegex =
+        new(@"(?<![A-Za-z0-9])J\d{4,6}(?![0-9])", RegexOptions.IgnoreCase);
 
-    public FabricationGaReadResult Read(DxfDocument document, int jobId)
+    private static readonly Regex InsideSizeRegex =
+        new(@"I/S\s*(?<flange>FLANGE)?\s*(?:%%C|Ø|∅)?\s*(?<val><>|\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+
+    private static readonly Regex HolesRegex =
+        new(@"(\d+)\s*HOLES", RegexOptions.IgnoreCase);
+    public FabricationGaReadResult Read(DxfDocument document, int jobId, string? sourceName = null)
     {
         var result = new FabricationGaReadResult { JobId = jobId };
         var entities = document.Entities.All.ToList();
         var leaders = entities.OfType<Leader>().Where(l => l.Vertexes.Count >= 2).ToList();
-        var dimensions = entities.OfType<Dimension>().Where(IsInsideDiameter).ToList();
-
-        foreach (var entity in entities)
+        var circles = entities.OfType<Circle>().ToList();
+        var holeDims = entities.OfType<Dimension>()
+            .Where(d => HolesRegex.IsMatch(d.UserText ?? string.Empty))
+            .ToList();
+        var dimensions = new List<InsideDim>();
+        foreach (var dimension in entities.OfType<Dimension>())
         {
-            string raw;
-            Vector3 position;
+            var value = InsideValue(dimension);
+            if (value.HasValue) dimensions.Add(new InsideDim(dimension, value.Value));
+        }
 
-            if (entity is MText mtext)
+        var labels = new List<(string Text, Vector2? Position)>();
+        CollectLabels(entities, labels, true);
+        foreach (var block in document.Blocks)
+        {
+            CollectLabels(block.Entities, labels, false);
+        }
+
+        foreach (var label in labels)
+        {
+            var job = JobNoRegex.Match(label.Text);
+            if (!job.Success) continue;
+            result.JobNo = job.Value.ToUpperInvariant();
+            break;
+        }
+
+        if (result.JobNo.Length == 0 && !string.IsNullOrWhiteSpace(sourceName))
+        {
+            var job = JobNoRegex.Match(Path.GetFileNameWithoutExtension(sourceName));
+            if (job.Success) result.JobNo = job.Value.ToUpperInvariant();
+        }
+
+        if (result.JobNo.Length == 0)
+        {
+            result.Warnings.Add("Job no. was not found in the GA. Enter it manually.");
+        }
+
+        foreach (var part in KnownParts)
+        {
+            if (part.Code == FabricationDrawingCodes.BlowerDetails)
             {
-                raw = mtext.Value ?? string.Empty;
-                position = mtext.Position;
-            }
-            else if (entity is Text text)
-            {
-                raw = text.Value ?? string.Empty;
-                position = text.Position;
-            }
-            else
-            {
+                result.Parts.Add(new FabricationPartInput
+                {
+                    DrawingCode = part.Code,
+                    Name = part.Name,
+                    Include = true
+                });
                 continue;
             }
 
-            var clean = Clean(raw);
-            var drawing = DrawingNoRegex.Match(clean);
-            if (!drawing.Success) continue;
+            var hits = labels
+                .Where(l => l.Text.Length <= MaxLabelLength && LabelMatches(part.Keyword, l.Text.ToUpperInvariant()))
+                .ToList();
 
-            var label = DrawingNoRegex.Replace(clean, " ").ToUpperInvariant();
-            var part = KnownParts.FirstOrDefault(p => label.Contains(p.Keyword));
-            if (part.Code == null || result.Parts.Any(p => p.DrawingCode == part.Code)) continue;
+            if (hits.Count == 0) continue;
 
-            var drawingNo = drawing.Groups[1].Value.Trim().TrimEnd('.');
-
-            if (result.JobNo.Length == 0)
+            Vector2? labelPoint = null;
+            foreach (var hit in hits)
             {
-                var job = JobNoRegex.Match(drawingNo);
-                if (job.Success) result.JobNo = job.Value.ToUpperInvariant();
+                if (!hit.Position.HasValue) continue;
+                labelPoint = hit.Position;
+                break;
+            }
+
+            var drawingNo = string.Empty;
+            foreach (var label in labels)
+            {
+                if (!LabelMatches(part.Keyword, label.Text.ToUpperInvariant())) continue;
+                var callout = DrawingNoRegex.Match(label.Text);
+                if (!callout.Success) continue;
+                drawingNo = callout.Groups[1].Value.Trim().TrimEnd('.');
+                break;
             }
 
             var input = new FabricationPartInput
@@ -77,8 +123,13 @@ public sealed class GaParameterReader
 
             if (part.NeedsDiameter)
             {
-                var tip = LeaderTip(new Vector2(position.X, position.Y), leaders);
-                var diameter = NearestDiameter(tip, dimensions);
+                double? diameter = null;
+
+                if (labelPoint.HasValue)
+                {
+                    var tip = LeaderTip(labelPoint.Value, leaders);
+                    diameter = NearestDiameter(tip, dimensions);
+                }
 
                 if (diameter.HasValue)
                 {
@@ -86,11 +137,30 @@ public sealed class GaParameterReader
                 }
                 else
                 {
-                    result.Warnings.Add($"{part.Name}: inside diameter was not found in the GA. Enter it manually.");
+                    input.Include = false;
+                    result.Warnings.Add($"{part.Name}: label found, but inside diameter was not found near it. Enter it manually.");
+                    if (part.NeedsDiameter && input.Sizes.TryGetValue(FabricationSizeKeys.InsideDiameter, out var insideDia))
+                    {
+                        ReadFlange(input, insideDia, circles, holeDims);
+                    }
                 }
+
+
             }
 
             result.Parts.Add(input);
+        }
+
+        if (dimensions.Count > 0)
+        {
+            var candidates = dimensions
+                .Select(d => Math.Round(d.Value, 1))
+                .Distinct()
+                .OrderBy(v => v)
+                .Take(15)
+                .Select(v => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+
+            result.Warnings.Add("I/S diameters found in the GA (candidates): " + string.Join(", ", candidates));
         }
 
         AddMissingParts(result);
@@ -111,17 +181,137 @@ public sealed class GaParameterReader
                 Include = false
             });
 
-            result.Warnings.Add($"{part.Name}: no drawing callout in the GA. Tick it and enter the sizes if required.");
+            result.Warnings.Add($"{part.Name}: no label found in the GA. Tick it and enter the sizes if required.");
         }
     }
 
-    private static bool IsInsideDiameter(Dimension dimension)
+    private static void ReadFlange(
+        FabricationPartInput input,
+        double insideDiameter,
+        List<Circle> circles,
+        List<Dimension> holeDims)
     {
-        var text = (dimension.UserText ?? string.Empty).ToUpperInvariant();
+        const double centreTolerance = 1.0;
+        const double radiusTolerance = 0.6;
+        const double maxFlangeWidth = 400.0;
+        const double holeSearchLimit = 800.0;
 
-        return text.Contains("I/S")
-               && (text.Contains("%%C") || text.Contains('Ø') || text.Contains('∅'));
+        var insideRadius = insideDiameter / 2.0;
+
+        foreach (var idCircle in circles.Where(c => Math.Abs(c.Radius - insideRadius) <= radiusTolerance))
+        {
+            var group = circles
+                .Where(c => Math.Abs(c.Center.X - idCircle.Center.X) <= centreTolerance
+                            && Math.Abs(c.Center.Y - idCircle.Center.Y) <= centreTolerance
+                            && c.Radius > insideRadius + radiusTolerance
+                            && c.Radius <= insideRadius + maxFlangeWidth)
+                .ToList();
+
+            if (group.Count < 2) continue;
+
+            var pcdCircle = group.FirstOrDefault(c =>
+                c.Linetype != null && c.Linetype.Name.Contains("CENTER", StringComparison.OrdinalIgnoreCase));
+            if (pcdCircle == null) continue;
+
+            var outerRadius = group.Where(c => c.Radius > pcdCircle.Radius + radiusTolerance)
+                .Select(c => c.Radius)
+                .DefaultIfEmpty(0.0)
+                .Max();
+            if (outerRadius <= 0) continue;
+
+            input.Sizes[FabricationSizeKeys.FlangeInner] = Math.Round(idCircle.Radius * 2.0, 1);
+            input.Sizes[FabricationSizeKeys.FlangePcd] = Math.Round(pcdCircle.Radius * 2.0, 1);
+            input.Sizes[FabricationSizeKeys.FlangeOuter] = Math.Round(outerRadius * 2.0, 1);
+
+            Dimension? holeDim = null;
+            var best = holeSearchLimit;
+
+            foreach (var p in circles.Where(c => Math.Abs(c.Radius - pcdCircle.Radius) <= radiusTolerance))
+            {
+                var centre = new Vector2(p.Center.X, p.Center.Y);
+
+                foreach (var dim in holeDims)
+                {
+                    var distance = SegmentDistance(centre, dim.TextReferencePoint, dim.TextReferencePoint);
+                    if (distance >= best) continue;
+
+                    best = distance;
+                    holeDim = dim;
+                }
+            }
+
+            if (holeDim != null)
+            {
+                var holes = HolesRegex.Match(holeDim.UserText ?? string.Empty);
+                if (holes.Success && int.TryParse(holes.Groups[1].Value, out var count) && count > 0)
+                {
+                    input.Sizes[FabricationSizeKeys.FlangeHoleCount] = count;
+                }
+
+                if (double.IsFinite(holeDim.Measurement) && holeDim.Measurement > 0)
+                {
+                    input.Sizes[FabricationSizeKeys.FlangeHoleDia] = Math.Round(holeDim.Measurement, 1);
+                }
+            }
+
+            return;
+        }
     }
+    private static double? InsideValue(Dimension dimension)
+    {
+        var text = Clean(dimension.UserText ?? string.Empty).ToUpperInvariant();
+        var match = InsideSizeRegex.Match(text);
+
+        if (!match.Success || match.Groups["flange"].Success) return null;
+
+        var token = match.Groups["val"].Value;
+
+        if (token == "<>")
+        {
+            var measured = dimension.Measurement;
+            return double.IsFinite(measured) && measured > 0 ? measured : null;
+        }
+
+        return double.TryParse(token, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var typed) && typed > 0
+            ? typed
+            : null;
+    }
+
+    private static void CollectLabels(
+        IEnumerable<EntityObject> source,
+        List<(string Text, Vector2? Position)> labels,
+        bool topLevel)
+    {
+        foreach (var entity in source)
+        {
+            string raw;
+            Vector2? position = null;
+
+            if (entity is MText mtext)
+            {
+                raw = mtext.Value ?? string.Empty;
+                if (topLevel) position = new Vector2(mtext.Position.X, mtext.Position.Y);
+            }
+            else if (entity is Text text)
+            {
+                raw = text.Value ?? string.Empty;
+                if (topLevel) position = new Vector2(text.Position.X, text.Position.Y);
+            }
+            else
+            {
+                continue;
+            }
+
+            var clean = Clean(raw);
+            if (clean.Length > 0) labels.Add((clean, position));
+        }
+    }
+
+    private static bool LabelMatches(string keyword, string upperText) =>
+        keyword == "HUB"
+            ? Regex.IsMatch(upperText, @"\bHUB\b")
+            : upperText.Contains(keyword);
 
     private static Vector2 LeaderTip(Vector2 textPosition, List<Leader> leaders)
     {
@@ -142,13 +332,14 @@ public sealed class GaParameterReader
         return tip;
     }
 
-    private static double? NearestDiameter(Vector2 point, List<Dimension> dimensions)
+    private static double? NearestDiameter(Vector2 point, List<InsideDim> dimensions)
     {
         double? value = null;
         var best = DimensionSearchLimit;
 
-        foreach (var dimension in dimensions)
+        foreach (var item in dimensions)
         {
+            var dimension = item.Dimension;
             var distance = SegmentDistance(point, dimension.TextReferencePoint, dimension.TextReferencePoint);
 
             if (dimension is LinearDimension linear)
@@ -165,7 +356,7 @@ public sealed class GaParameterReader
             if (distance >= best) continue;
 
             best = distance;
-            value = dimension.Measurement;
+            value = item.Value;
         }
 
         return value;

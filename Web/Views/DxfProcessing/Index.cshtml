@@ -56,8 +56,8 @@
     </div>
     <div class="cc-panel-body">
         <ul class="list-group" id="resultsList"></ul>
-        <div id="skippedNote" class="text-muted small mt-3 d-none"></div>
-        <div id="summaryNote" class="small mt-2 d-none"></div>
+        <div id="skippedNote" class="alert alert-warning small mt-3 d-none" role="alert"></div>
+        <div id="summaryNote" class="alert alert-secondary small mt-2 d-none" role="alert"></div>
     </div>
 </section>
 
@@ -67,6 +67,10 @@
     </div>
     <div class="cc-panel-body">
         <p class="text-muted small mb-3">Check the sizes read from the GA. Correct or enter them before generating.</p>
+        <div id="fabWarnBox" class="alert alert-warning d-none" role="alert">
+            <strong>Warnings</strong>
+            <ul class="mb-0 mt-2" id="fabWarnings"></ul>
+        </div>
         <div class="row g-2 mb-3">
             <div class="col-md-2">
                 <label class="form-label small" for="fabJobNo">Job no.</label>
@@ -105,7 +109,6 @@
         <button type="button" class="cc-btn cc-btn-primary" id="fabBtn">Generate Fabrication Drawings</button>
         <a id="fabZipBtn" class="cc-btn cc-btn-ghost cc-btn-small d-none" href="#">Download All (ZIP)</a>
         <ul class="list-group mt-3" id="fabList"></ul>
-        <ul class="small text-muted mt-3" id="fabWarnings"></ul>
     </div>
 </section>
 
@@ -184,13 +187,17 @@
           const diameterCodes = ['04', '05', '06'];
           let fabParts = [];
 
+          const fabWarnBox = document.getElementById('fabWarnBox');
+
           function showWarnings(warnings) {
             fabWarnings.innerHTML = '';
-            (warnings || []).forEach(w => {
+            const list = (warnings || []).filter(w => w && String(w).trim());
+            list.forEach(w => {
               const li = document.createElement('li');
               li.textContent = w;
               fabWarnings.appendChild(li);
             });
+            fabWarnBox.classList.toggle('d-none', list.length === 0);
           }
 
           function textInput(value, onInput, type) {
@@ -246,7 +253,14 @@
               fabParts = data.parts.map(p => Object.assign({}, p, { sizes: p.sizes || {} }));
               document.getElementById('fabJobNo').value = data.jobNo || '';
               renderFabrication();
-              showWarnings(data.warnings);
+              const warn = (data.warnings || []).slice();
+              const missing = fabParts
+                .filter(p => diameterCodes.includes(p.drawingCode) && !p.sizes.inside_diameter)
+                .map(p => p.name);
+              if (missing.length) warn.push('Inside diameter not found in GA, enter manually: ' + missing.join(', '));
+              const unticked = fabParts.filter(p => !p.include).map(p => p.name);
+              if (unticked.length) warn.push('Parts not detected in GA (unticked): ' + unticked.join(', '));
+              showWarnings(warn);
               fabSection.classList.remove('d-none');
             } catch (err) { show('Error: ' + err.message, 'danger'); }
           }
