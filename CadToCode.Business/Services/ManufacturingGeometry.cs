@@ -122,11 +122,11 @@ public static class ManufacturingGeometry
                 break;
 
             case Text t:
-                AddOcs(ref b, t.Position.X, t.Position.Y, t.Position.Z, t.Normal);
+                AddTextExtent(ref b, t);
                 break;
 
             case MText m:
-                b.Add(m.Position.X, m.Position.Y);
+                AddMTextExtent(ref b, m);
                 break;
 
             case netDxf.Entities.Point pt:
@@ -156,7 +156,47 @@ public static class ManufacturingGeometry
 
         return b;
     }
+    private static void AddTextExtent(ref GeoBounds b, Text t)
+    {
+        var width = (t.Value?.Length ?? 0) * t.Height * (t.WidthFactor > 0 ? t.WidthFactor : 1.0) * 0.6;
+        var name = t.Alignment.ToString();
+        var shift = name.EndsWith("Right") ? -1.0 : name.EndsWith("Center") ? -0.5 : 0.0;
+        var rot = t.Rotation * Math.PI / 180.0;
+        var dx = Math.Cos(rot) * width;
+        var dy = Math.Sin(rot) * width;
 
+        AddOcs(ref b, t.Position.X + dx * shift, t.Position.Y + dy * shift, t.Position.Z, t.Normal);
+        AddOcs(ref b, t.Position.X + dx * (shift + 1.0), t.Position.Y + dy * (shift + 1.0), t.Position.Z, t.Normal);
+        AddOcs(ref b, t.Position.X + dx * shift - Math.Sin(rot) * t.Height, t.Position.Y + dy * shift + Math.Cos(rot) * t.Height, t.Position.Z, t.Normal);
+    }
+
+    private static void AddMTextExtent(ref GeoBounds b, MText m)
+    {
+        var lines = (m.Value ?? string.Empty).Split(new[] { "\\P" }, StringSplitOptions.None);
+        var longest = 0;
+
+        foreach (var line in lines)
+        {
+            if (line.Length > longest) longest = line.Length;
+        }
+
+        var width = m.RectangleWidth > 0 ? m.RectangleWidth : longest * m.Height * 0.6;
+        var height = lines.Length * m.Height * 1.5;
+        var name = m.AttachmentPoint.ToString();
+        var sx = name.EndsWith("Right") ? -1.0 : name.EndsWith("Center") ? -0.5 : 0.0;
+        var sy = name.StartsWith("Top") ? -1.0 : name.StartsWith("Middle") ? -0.5 : 0.0;
+        var rot = m.Rotation * Math.PI / 180.0;
+        var ux = Math.Cos(rot);
+        var uy = Math.Sin(rot);
+
+        foreach (var a in new[] { sx * width, (sx + 1.0) * width })
+        {
+            foreach (var c in new[] { sy * height, (sy + 1.0) * height })
+            {
+                b.Add(m.Position.X + a * ux - c * uy, m.Position.Y + a * uy + c * ux);
+            }
+        }
+    }
     private static void AddArc(ref GeoBounds b, Arc a)
     {
         var start = a.StartAngle;

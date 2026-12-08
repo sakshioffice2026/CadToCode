@@ -58,6 +58,10 @@
         <ul class="list-group" id="resultsList"></ul>
         <div id="skippedNote" class="alert alert-warning small mt-3 d-none" role="alert"></div>
         <div id="summaryNote" class="alert alert-secondary small mt-2 d-none" role="alert"></div>
+        <div id="reportBox" class="alert alert-info small mt-2 d-none" role="alert">
+            <strong>Report</strong>
+            <ul class="mb-0 mt-2" id="reportList"></ul>
+        </div>
     </div>
 </section>
 
@@ -126,11 +130,33 @@
           const zipBtn = document.getElementById('zipBtn');
           const skippedNote = document.getElementById('skippedNote');
           const summaryNote = document.getElementById('summaryNote');
+          const reportBox = document.getElementById('reportBox');
+          const reportList = document.getElementById('reportList');
           const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
 
           function show(msg, type) {
             alertBox.className = 'alert mt-3 alert-' + type;
             alertBox.textContent = msg;
+          }
+
+          function showReport(data) {
+            reportList.innerHTML = '';
+            const add = text => {
+              const li = document.createElement('li');
+              li.textContent = text;
+              reportList.appendChild(li);
+            };
+
+            if (data.unmatchedDimensions > 0)
+              add('Dimensions not matched to any part: ' + data.unmatchedDimensions);
+            (data.unsupportedEntities || []).forEach(u =>
+              add('Unsupported entity type not drawn: ' + u.type + ' x ' + u.count));
+            if (data.skippedSmall && data.skippedSmall.length)
+              add('Layers skipped (below minimum entity count): ' + data.skippedSmall.join(', '));
+            if (data.skipped && data.skipped.length)
+              add('Parts with no matching geometry: ' + data.skipped.join(', '));
+
+            reportBox.classList.toggle('d-none', reportList.children.length === 0);
           }
 
           function renderReview() {
@@ -314,6 +340,7 @@
           form.addEventListener('submit', async e => {
             e.preventDefault();
             reviewSection.classList.add('d-none'); resSection.classList.add('d-none');
+            reportBox.classList.add('d-none');
             fabSection.classList.add('d-none'); fabList.innerHTML = ''; fabZipBtn.classList.add('d-none');
             show('Uploading and extracting…', 'info');
             try {
@@ -382,6 +409,7 @@
                 skippedNote.textContent = 'No matching geometry in GA for: ' + data.skipped.join(', ');
                 skippedNote.classList.remove('d-none');
               } else skippedNote.classList.add('d-none');
+              showReport(data);
               resSection.classList.remove('d-none');
             } catch (err) { show('Error: ' + err.message, 'danger'); }
             finally { btn.disabled = false; btn.textContent = 'Generate Manufacturing Drawings'; }

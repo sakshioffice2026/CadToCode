@@ -62,7 +62,7 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
         var face = cx + d.BackThickness;
 
         sheet.Rectangle(cx, cy - outer, d.BackThickness, d.OuterDiameter);
-
+        sheet.HatchRectangle(cx, cy - outer, d.BackThickness, d.OuterDiameter);
         foreach (var side in new[] { 1.0, -1.0 })
         {
             var tipY = cy + side * outer;
@@ -79,6 +79,7 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
 
         var hub = d.WasherOuter / 2.0;
         sheet.Rectangle(cx - d.RootWidth * 0.6, cy - hub, d.RootWidth * 0.6, d.WasherOuter);
+        sheet.HatchRectangle(cx - d.RootWidth * 0.6, cy - hub, d.RootWidth * 0.6, d.WasherOuter);
         sheet.CenterLine(cx - d.RootWidth - th * 2, cy, face + d.RootWidth + th * 4, cy);
 
         sheet.VerticalDimension(cx, cy - outer, cx, cy + outer, cx - d.RootWidth - th * 3, "%%C<>");
@@ -86,6 +87,8 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
             face + d.RootWidth + th * 5, "%%C<>");
         sheet.HorizontalDimension(face, cy + outer, face + d.TipWidth, cy + outer, cy + outer + th * 3);
         sheet.HorizontalDimension(face, cy - inlet, face + d.RootWidth, cy - inlet, cy - outer - th * 3);
+        sheet.HorizontalDimension(cx, cy + outer, face, cy + outer, cy + outer + th * 6);
+        sheet.HorizontalDimension(cx - d.RootWidth * 0.6, cy - hub, cx, cy - hub, cy - outer - th * 6);
         sheet.ViewLabel("FRONT VIEW", cell.CenterX, cy - outer - th * 8);
     }
 
@@ -105,6 +108,8 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
 
         sheet.DiameterCallout(cx, cy, d.OuterDiameter, 45, outer + th * 3);
         sheet.ViewLabel("INLET SIDE VIEW", cx, cy - outer - th * 5);
+        sheet.DiameterCallout(cx, cy, d.InletDiameter, 225, outer + th);
+        sheet.DiameterCallout(cx, cy, d.WasherOuter, 135, outer + th);
         sheet.Text(d.BalanceNote, cell.X + th, cell.Y + th * 3);
         sheet.Text("BLADE FULLY WELDED TO BACK PLATE AND SHROUD ALL ROUND", cell.X + th, cell.Y + th);
     }
@@ -133,6 +138,7 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
         sheet.DiameterCallout(cx, cy, d.BackBoreDiameter, 225, outer + th);
         sheet.Note(cx, cy + d.HubPcd / 2.0, cx - outer, cy + outer + th * 2,
             $"{d.HubHoleCount} HOLES %%C{F(d.HubHoleDiameter)} ON PCD %%C{F(d.HubPcd)}");
+        sheet.DiameterCallout(cx, cy, d.HubPcd, 315, outer + th);
     }
 
     private static void DrawShroud(FabricationSheet sheet, SheetRect cell, ImpellerData d)

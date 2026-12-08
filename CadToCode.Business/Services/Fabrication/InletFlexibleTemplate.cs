@@ -19,7 +19,7 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
         FabricationRuleSet rules,
         FabricationTitleBlock titleBlock)
     {
-        var data = Calculate(input.Size(FabricationSizeKeys.InsideDiameter), rules);
+        var data = Calculate(input, rules);
 
         var width = Math.Max(data.FlangeOuter * 5.2, data.ClampLength * 1.9);
         var sheet = new FabricationSheet(width);
@@ -94,7 +94,9 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
         sheet.HorizontalDimension(cx - inner, top, cx + inner, top, top + th * 3, "I/S <>");
         sheet.HorizontalDimension(cx - outer, top, cx + outer, top, top + th * 6);
         sheet.VerticalDimension(cx - outer, bottom, cx - outer, top, cx - outer - th * 3);
-
+        sheet.VerticalDimension(cx + outer, top - d.FlangeThickness, cx + outer, top, cx + outer + th * 3);
+        sheet.VerticalDimension(cx + outer, bottom, cx + outer, bottom + d.FlangeThickness, cx + outer + th * 3);
+        sheet.VerticalDimension(cx - inner, bottom + d.FlangeThickness, cx - inner, top - d.FlangeThickness, cx - outer - th * 6);
         sheet.Note(
             cx + inner - sag, cy - chordHalf * 0.3,
             cx - inner * 0.2, bottom - th * 4,
@@ -119,6 +121,7 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
         sheet.CenterMarks(cx, cy, outer);
 
         DrawFlangeCallouts(sheet, cx, cy, reach, d);
+        sheet.DiameterCallout(cx, cy, d.InsideDiameter, 135, reach);
         sheet.ViewLabel("FRONT VIEW", cx, cy - outer - th * 5);
     }
 
@@ -196,6 +199,14 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
             cx - inner * cos, cy + inner * cos,
             cx + inner * cos, cy + inner * cos,
             cy + inner * cos - th * 3);
+        sheet.HorizontalDimension(
+    cx - outer * cos, cy + outer * cos,
+    cx + outer * cos, cy + outer * cos,
+    cy + outer * cos + th * 3);
+        sheet.VerticalDimension(
+            cx + inner * cos, cy + inner * cos,
+            cx + outer * cos, cy + outer * cos,
+            cx + outer * cos + th * 3);
     }
 
     private static void DrawSpacer(FabricationSheet sheet, SheetRect cell, FlexibleData d)
@@ -308,9 +319,13 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
     private static double Weight(double areaMm2, double thicknessMm, int quantity, double density) =>
         areaMm2 * thicknessMm * 1e-9 * density * quantity;
 
-    private static FlexibleData Calculate(double insideDiameter, FabricationRuleSet r)
+    private static double Pick(FabricationPartInput input, string key, double fallback) =>
+    input.Sizes.TryGetValue(key, out var v) && double.IsFinite(v) && v > 0 ? v : fallback;
+
+    private static FlexibleData Calculate(FabricationPartInput input, FabricationRuleSet r)
     {
-        var flangeInner = insideDiameter + r.Number("flange_id_offset");
+        var insideDiameter = input.Size(FabricationSizeKeys.InsideDiameter);
+        var flangeInner = Pick(input, FabricationSizeKeys.FlangeInner, insideDiameter + r.Number("flange_id_offset"));
 
         var data = new FlexibleData
         {
@@ -320,10 +335,10 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
             Length = r.Number("assembly_length"),
 
             FlangeInner = flangeInner,
-            Pcd = flangeInner + r.Number("flange_pcd_offset"),
-            FlangeOuter = flangeInner + r.Number("flange_od_offset"),
-            HoleDiameter = r.Number("flange_hole_dia"),
-            HoleCount = r.Count("flange_hole_count"),
+            Pcd = Pick(input, FabricationSizeKeys.FlangePcd, flangeInner + r.Number("flange_pcd_offset")),
+            FlangeOuter = Pick(input, FabricationSizeKeys.FlangeOuter, flangeInner + r.Number("flange_od_offset")),
+            HoleDiameter = Pick(input, FabricationSizeKeys.FlangeHoleDia, r.Number("flange_hole_dia")),
+            HoleCount = (int)Math.Round(Pick(input, FabricationSizeKeys.FlangeHoleCount, r.Count("flange_hole_count"))),
             FlangeThickness = r.Number("flange_thickness"),
             FlangeQuantity = r.Count("flange_qty"),
 

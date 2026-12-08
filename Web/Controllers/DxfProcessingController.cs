@@ -258,6 +258,13 @@ public class DxfProcessingController : Controller
             double cx = c.X, cy = c.Y;
             if (rule != null && rule.Snap && !c.HasLeader)
                 SnapToNearest(analysis, c.X, c.Y, rule.SnapMax, out cx, out cy);
+            if (c.Name.Contains("FLANGE", StringComparison.OrdinalIgnoreCase)
+                 && TryFlangeView(analysis, cx, cy, Math.Max(hw, hh) * 2.0, out var fx, out var fy, out var fr))
+            {
+                cx = fx;
+                cy = fy;
+                hw = hh = fr * 1.6;
+            }
             var win = new Box();
             win.Add(cx - hw, cy - hh);
             win.Add(cx + hw, cy + hh);
@@ -310,6 +317,7 @@ public class DxfProcessingController : Controller
         await _db.SaveChangesAsync();
         return Json(new
         {
+            unsupportedEntities = analysis.Unsupported.Select(u => new { type = u.Key, count = u.Value }),
             success = true,
             jobId,
             count = results.Count,
@@ -358,7 +366,7 @@ public class DxfProcessingController : Controller
 
         try
         {
-            var data = fabrication.ReadGa(src, jobId);
+            var data = fabrication.ReadGa(src, jobId, job.OriginalFileName);
             return Json(new { success = true, jobId, jobNo = data.JobNo, parts = data.Parts, warnings = data.Warnings });
         }
         catch (Exception ex)
@@ -422,6 +430,7 @@ public class DxfProcessingController : Controller
 
     private sealed class Analysis
     {
+        public Dictionary<string, int> Unsupported = new();
         public Dictionary<string, List<EntityObject>> Components = new(StringComparer.OrdinalIgnoreCase);
         public List<Dimension> Dimensions = new();
         public List<EntityObject> Notes = new();
@@ -489,13 +498,29 @@ public class DxfProcessingController : Controller
         var suffix = s.ViewSuffixes.Count > 0
             ? new Regex("(" + string.Join("|", s.ViewSuffixes.Select(Regex.Escape)) + ")+$", RegexOptions.IgnoreCase)
             : null;
+        for (var i = 0; i < flat.Count; i++)
+        {
+            if (flat[i] is not Ellipse el) continue;
 
+            var poly = el.ToPolyline2D(72);
+            poly.Layer = el.Layer;
+            poly.Color = el.Color;
+            poly.Linetype = el.Linetype;
+            poly.Lineweight = el.Lineweight;
+            flat[i] = poly;
+        }
         foreach (var e in flat)
         {
+            
             var layer = e.Layer.Name;
             if (e is Dimension d) { a.Dimensions.Add(d); continue; }
             if ((e is Text || e is MText || e is Leader) && dimLayers.Contains(layer)) { a.Notes.Add(e); continue; }
-            if (!IsSupported(e)) continue;
+            if (!IsSupported(e))
+            {
+                var kind = e.Type.ToString();
+                a.Unsupported[kind] = a.Unsupported.TryGetValue(kind, out var cnt) ? cnt + 1 : 1;
+                continue;
+            }
             if (ignore.Contains(layer) || ignoreRx.Any(r => r.IsMatch(layer)))
             {
                 if (!(e is Text || e is MText)) a.IgnoredGeometry.Add(e);
@@ -600,13 +625,13 @@ public class DxfProcessingController : Controller
             list.RemoveAll(stray.Contains);
         }
     }
-    private static readonly HashSet<string> RescueLayers =
-        new(StringComparer.OrdinalIgnoreCase) { "0", "DimTitleBlock" };
+    
 
     private static void RescueIgnoredGeometry(Analysis a, ComponentSettings s)
     {
+        var rescue = new HashSet<string>(s.RescueLayers, StringComparer.OrdinalIgnoreCase);
         var candidates = a.IgnoredGeometry
-            .Where(e => RescueLayers.Contains(e.Layer.Name))
+            .Where(e => rescue.Contains(e.Layer.Name))
             .ToList();
 
         if (candidates.Count == 0 || a.Components.Count == 0) return;
@@ -796,13 +821,54 @@ public class DxfProcessingController : Controller
             if (Inside(b, win)) AddClone(list, e);
         }
         foreach (var d in a.Dimensions)
-            if (d.Block != null && Inside(BoxOfDimension(d), win))
-                foreach (var be in d.Block.Entities) AddDimensionClone(list, be);
+        {
+            if (d.Block == null) continue;
+
+            var keep = Inside(BoxOfDimension(d), win)
+                       || DimPoints(d).Any(p => p.X >= win.MinX && p.X <= win.MaxX && p.Y >= win.MinY && p.Y <= win.MaxY);
+            if (!keep) continue;
+
+            foreach (var be in d.Block.Entities) AddDimensionClone(list, be);
+        }
         foreach (var n in a.Notes)
-            if (Inside(BoxOf(n), win)) AddClone(list, n);
+            if (Touches(BoxOf(n), win)) AddClone(list, n);
         return list;
     }
 
+    private static bool Touches(Box b, Box w) =>
+        b.Valid && b.MaxX >= w.MinX && b.MinX <= w.MaxX && b.MaxY >= w.MinY && b.MinY <= w.MaxY;
+
+    private static bool TryFlangeView(Analysis a, double x, double y, double reach,
+        out double cx, out double cy, out double radius)
+    {
+        cx = x;
+        cy = y;
+        radius = 0;
+
+        var circles = a.AllGeometry.OfType<Circle>()
+            .Where(c => Math.Abs(c.Center.X - x) <= reach && Math.Abs(c.Center.Y - y) <= reach)
+            .ToList();
+        var bestCount = 0;
+
+        foreach (var c in circles)
+        {
+            var tol = c.Radius * 0.02 + 0.5;
+            var group = circles
+                .Where(o => Math.Abs(o.Center.X - c.Center.X) <= tol && Math.Abs(o.Center.Y - c.Center.Y) <= tol)
+                .ToList();
+            var maxR = group.Max(o => o.Radius);
+
+            if (group.Count > bestCount || (group.Count == bestCount && maxR > radius))
+            {
+                bestCount = group.Count;
+                cx = c.Center.X;
+                cy = c.Center.Y;
+                radius = maxR;
+            }
+        }
+
+        return bestCount >= 3;
+    }
     // ------------------------------------------------------------- geometry
 
     private static Box BoxOf(EntityObject e) => ManufacturingGeometry.BoxOf(e);
@@ -895,6 +961,22 @@ public class DxfProcessingController : Controller
             if (best == null) res.Unmatched++; else res.Dims[best].Add(d);
         }
 
+        foreach (var n in a.Notes)
+        {
+            var nb = BoxOf(n);
+            if (!nb.Valid) continue;
+            string? best = null;
+            var bestDist = double.MaxValue;
+            foreach (var c in a.Components)
+                foreach (var b in boxes[c.Key])
+                {
+                    var dist = b.DistanceTo(nb.MinX, nb.MinY);
+                    if (dist < bestDist) { bestDist = dist; best = c.Key; }
+                }
+            if (best != null && bestDist <= s.TextMaxDistance) res.Notes[best].Add(n);
+        }
+        return res;
+    }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EntityObject, EntityObject> CloneSources = new();
 
     private static EntityObject? SourceOf(EntityObject clone) =>
@@ -974,6 +1056,7 @@ public class DxfProcessingController : Controller
         var margin = sc * 0.04;
         var th = Math.Min(sc * 0.012, Math.Max(w, 1.0) / 40);
         var tbH = th * 1.8 * 6 + th;
+        ScaleDimensionText(items, th);
         if (gaFile.Length > 38) gaFile = gaFile.Substring(0, 35) + "...";
 
         var shift = new Vector3(margin - bounds.MinX, tbH + margin - bounds.MinY, 0);
@@ -1022,6 +1105,26 @@ public class DxfProcessingController : Controller
         return items.Count;
     }
 
+    private static void ScaleDimensionText(List<EntityObject> items, double th)
+    {
+        foreach (var e in items)
+        {
+            if (e is not Dimension dim) continue;
+
+            var current = dim.Style.TextHeight * dim.Style.DimScaleOverall;
+            if (current >= th * 0.5 && current <= th * 2.0) continue;
+
+            SetDimOverride(dim, netDxf.Tables.DimensionStyleOverrideType.DimScaleOverall, 1.0);
+            SetDimOverride(dim, netDxf.Tables.DimensionStyleOverrideType.TextHeight, th);
+            SetDimOverride(dim, netDxf.Tables.DimensionStyleOverrideType.ArrowSize, th);
+        }
+    }
+
+    private static void SetDimOverride(Dimension dim, netDxf.Tables.DimensionStyleOverrideType type, double value)
+    {
+        dim.StyleOverrides.Remove(type);
+        dim.StyleOverrides.Add(type, value);
+    }
     private static string Sanitize(string name)
     {
         return Regex.Replace(name, @"[^A-Za-z0-9_.\-]+", "_").Trim('_');

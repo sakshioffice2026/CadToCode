@@ -23,7 +23,7 @@ public sealed class FabricationSheet
     private readonly Layer _dim = new("DIM") { Color = AciColor.Cyan };
     private readonly Layer _text = new("TEXT") { Color = AciColor.Default };
     private readonly Layer _frame = new("FRAME") { Color = AciColor.Default };
-
+    private readonly Layer _hatch = new("HATCH") { Color = AciColor.Green };
     private readonly DimensionStyle _dimStyle;
     private readonly double _margin;
 
@@ -147,6 +147,45 @@ public sealed class FabricationSheet
         }
     }
 
+    public void MultiLineText(string value, double x, double y, double scale = 1.0)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+
+        var mtext = new MText(value.Replace("\r\n", "\\P").Replace("\n", "\\P"), new Vector2(x, y), TextHeight * scale)
+        {
+            AttachmentPoint = MTextAttachmentPoint.TopLeft
+        };
+        Add(mtext, _text);
+    }
+
+    public void HatchRectangle(double x, double y, double width, double height, double angle = 45.0, double scale = 0.0)
+    {
+        var corners = new List<Vector2>
+        {
+            new(x, y),
+            new(x + width, y),
+            new(x + width, y + height),
+            new(x, y + height)
+        };
+
+        HatchBoundaryPath path = new(new List<EntityObject> { new Polyline2D(corners, true) });
+        HatchPattern pattern = HatchPattern.Line;
+        pattern.Angle = angle;
+        pattern.Scale = scale > 0 ? scale : TextHeight * 0.6;
+
+        Add(new Hatch(pattern, new List<HatchBoundaryPath> { path }, false), _hatch);
+    }
+
+    public void HatchRing(double cx, double cy, double innerRadius, double outerRadius, double angle = 45.0, double scale = 0.0)
+    {
+        HatchBoundaryPath outer = new(new List<EntityObject> { new Circle(new Vector2(cx, cy), outerRadius) });
+        HatchBoundaryPath inner = new(new List<EntityObject> { new Circle(new Vector2(cx, cy), innerRadius) });
+        HatchPattern pattern = HatchPattern.Line;
+        pattern.Angle = angle;
+        pattern.Scale = scale > 0 ? scale : TextHeight * 0.6;
+
+        Add(new Hatch(pattern, new List<HatchBoundaryPath> { outer, inner }, false), _hatch);
+    }
     // ------------------------------------------------------------- dimensions
 
     public void HorizontalDimension(double x1, double y1, double x2, double y2, double lineY, string? userText = null)

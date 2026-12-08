@@ -96,7 +96,8 @@ public sealed class HubTemplate : IPartDrawingTemplate
         sheet.VerticalDimension(x, cy - boss, x, cy + boss, x - th * 4, "%%C<>");
         sheet.VerticalDimension(spigotRight, cy - spigot, spigotRight, cy + spigot, end + th * 6,
             $"%%C<> {d.SpigotTolerance}");
-
+        sheet.VerticalDimension(x, cy - bore, x, cy + bore, x - th * 9, $"%%C<> {d.BoreTolerance}");
+        sheet.VerticalDimension(plateRight, cy - plate, plateRight, cy + plate, end + th * 12, "%%C<>");
         sheet.Note(
             end, cy,
             end + th * 2, cy - plate - th * 6,
@@ -139,6 +140,8 @@ public sealed class HubTemplate : IPartDrawingTemplate
             $"%%C<> {d.KeyDepthTolerance}");
 
         sheet.DiameterCallout(cx, cy, d.PlateDiameter, 45, plate + th * 3);
+        sheet.DiameterCallout(cx, cy, d.BossDiameter, 225, plate + th * 3);
+        sheet.DiameterCallout(cx, cy, d.SpigotDiameter, 250, plate + th * 3);
         sheet.Note(
             cx + bore * Math.Cos(-Math.PI / 4.0), cy + bore * Math.Sin(-Math.PI / 4.0),
             cx + plate * 0.8, cy - plate - th * 2,

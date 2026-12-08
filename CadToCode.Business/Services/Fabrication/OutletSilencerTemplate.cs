@@ -19,7 +19,7 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
         FabricationRuleSet rules,
         FabricationTitleBlock titleBlock)
     {
-        var d = Calculate(input.Size(FabricationSizeKeys.InsideDiameter), rules);
+        v var d = Calculate(input, rules);
 
         var width = Math.Max(d.FlangeOuter * 9.0, d.ShellLength * 2.9);
         var sheet = new FabricationSheet(width);
@@ -363,9 +363,12 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
     private static double Weight(double areaMm2, double thicknessMm, int quantity, double density) =>
         areaMm2 * thicknessMm * 1e-9 * density * quantity;
 
-    private static SilencerData Calculate(double insideDiameter, FabricationRuleSet r)
+    private static double Pick(FabricationPartInput input, string key, double fallback) =>
+    input.Sizes.TryGetValue(key, out var v) && double.IsFinite(v) && v > 0 ? v : fallback;
+
+    private static SilencerData Calculate(FabricationPartInput input, FabricationRuleSet r)
     {
-        var shellDiameter = insideDiameter + r.Number("shell_dia_offset");
+        var insideDiameter = input.Size(FabricationSizeKeys.InsideDiameter); var shellDiameter = insideDiameter + r.Number("shell_dia_offset");
         var outerSheetDiameter = insideDiameter + r.Number("outer_sheet_dia_offset");
         var podDiameter = insideDiameter * r.Number("pod_dia_ratio");
 
@@ -377,11 +380,11 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
             RockwoolDensity = r.Number("rockwool_density"),
             Length = r.Number("assembly_length"),
 
-            FlangeInner = insideDiameter + r.Number("flange_id_offset"),
-            Pcd = insideDiameter + r.Number("flange_pcd_offset"),
-            FlangeOuter = insideDiameter + r.Number("flange_od_offset"),
-            HoleDiameter = r.Number("flange_hole_dia"),
-            HoleCount = r.Count("flange_hole_count"),
+            FlangeInner = Pick(input, FabricationSizeKeys.FlangeInner, insideDiameter + r.Number("flange_id_offset")),
+            Pcd = Pick(input, FabricationSizeKeys.FlangePcd, insideDiameter + r.Number("flange_pcd_offset")),
+            FlangeOuter = Pick(input, FabricationSizeKeys.FlangeOuter, insideDiameter + r.Number("flange_od_offset")),
+            HoleDiameter = Pick(input, FabricationSizeKeys.FlangeHoleDia, r.Number("flange_hole_dia")),
+            HoleCount = (int)Math.Round(Pick(input, FabricationSizeKeys.FlangeHoleCount, r.Count("flange_hole_count"))),
             FlangeThickness = r.Number("flange_thickness"),
             FlangeQuantity = r.Count("flange_qty"),
 

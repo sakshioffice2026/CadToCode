@@ -206,6 +206,8 @@ public sealed class BlowerDetailsTemplate : IPartDrawingTemplate
             sheet.HorizontalDimension(cx + neckX, cy + above, cx + radius, cy + above, cy + above + th * 3);
             sheet.VerticalDimension(cx - baseHalf, cy - below, cx, cy, cx - radius - th * 3);
             sheet.VerticalDimension(cx, cy, cx + neckX, cy + above, cx - radius - th * 3);
+            sheet.VerticalDimension(cx + baseHalf, cy - below, cx + radius, cy + above, cx + radius + th * 3);
+            sheet.HorizontalDimension(cx - baseHalf, cy - below, cx + baseHalf, cy - below, cy - below - th * 6);
         });
     }
 
@@ -361,6 +363,8 @@ public sealed class BlowerDetailsTemplate : IPartDrawingTemplate
 
             sheet.HorizontalDimension(x, y, x + length, y, y - th * 3);
             sheet.VerticalDimension(x, y, x, y + width, x - th * 3);
+            sheet.HorizontalDimension(x + flange, y + flange, x + length - flange, y + flange, y - th * 6);
+            sheet.VerticalDimension(x + flange, y + flange, x + flange, y + width - flange, x - th * 6);
         });
     }
 
@@ -386,6 +390,7 @@ public sealed class BlowerDetailsTemplate : IPartDrawingTemplate
             }
 
             sheet.DiameterCallout(cx, cy, diameter, 45, radius + th * 2);
+            sheet.Text($"MESH PITCH {F(pitch)}", cx - radius, cy - radius - th * 2);
         });
     }
 

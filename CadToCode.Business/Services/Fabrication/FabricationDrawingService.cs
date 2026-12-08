@@ -23,12 +23,12 @@ public sealed class FabricationDrawingService
         _templates = templates.ToDictionary(t => t.DrawingCode, StringComparer.OrdinalIgnoreCase);
     }
 
-    public FabricationGaReadResult ReadGa(string gaPath, int jobId)
+    public FabricationGaReadResult ReadGa(string gaPath, int jobId, string? sourceName = null)
     {
         var document = DxfDocument.Load(gaPath)
                        ?? throw new InvalidOperationException("The GA DXF could not be read.");
 
-        var result = _reader.Read(document, jobId);
+        var result = _reader.Read(document, jobId, sourceName);
 
         foreach (var part in result.Parts.Where(p => !_templates.ContainsKey(p.DrawingCode)))
         {

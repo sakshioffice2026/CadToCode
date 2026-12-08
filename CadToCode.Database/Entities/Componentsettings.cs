@@ -14,6 +14,7 @@ public class ComponentSettings
     public List<string> IgnoreLayers { get; set; } = new();
     public List<string> IgnoreLayerPatterns { get; set; } = new();
     public List<string> ViewSuffixes { get; set; } = new();
+    public List<string> RescueLayers { get; set; } = new() { "0", "DimTitleBlock" };
     public List<string> DimensionLayers { get; set; } = new();
     public Dictionary<string, List<string>> Merge { get; set; } = new();
     public int MinEntities { get; set; } = 5;

@@ -20,7 +20,7 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
         FabricationRuleSet rules,
         FabricationTitleBlock titleBlock)
     {
-        var d = Calculate(input.Size(FabricationSizeKeys.InsideDiameter), rules);
+        var d = Calculate(input, rules);
 
         var width = Math.Max(d.FlangeOuter * 6.0, d.ScrollLength * 2.4);
         var sheet = new FabricationSheet(width);
@@ -118,7 +118,12 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
         sheet.VerticalDimension(cx - outer, bottom, cx - outer, cy, cx - outer - th * 3);
         sheet.VerticalDimension(cx - outer, cy, cx - outer, top, cx - outer - th * 3);
         sheet.VerticalDimension(cx - outer, bottom, cx - outer, top, cx - outer - th * 6);
-
+        sheet.VerticalDimension(cx + outer, top - d.FlangeThickness, cx + outer, top, cx + outer + th * 3);
+        sheet.VerticalDimension(cx + outer, bottom, cx + outer, bottom + d.FlangeThickness, cx + outer + th * 3);
+        sheet.HorizontalDimension(cx - shell, bottom, cx + shell, bottom, bottom - th * 2.5, "%%C<>");
+        sheet.HorizontalDimension(cx - boxHalf, cy - d.ClampDepth / 2.0, cx + boxHalf, cy - d.ClampDepth / 2.0, cy - d.ClampDepth / 2.0 - th * 5);
+        sheet.VerticalDimension(cx + boxHalf, cy - d.ClampDepth / 2.0, cx + boxHalf, cy + d.ClampDepth / 2.0, cx + boxHalf + th * 3);
+        sheet.Note(cx, cy, cx + boxHalf + th * 6, cy + d.ClampDepth / 2.0 + th * 3, $"%%C{F(d.HandleHoleDiameter)}");
         sheet.ViewLabel("TOP VIEW", cx, bottom - th * 5);
     }
 
@@ -148,7 +153,9 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
         sheet.DiameterCallout(cx, cy, d.Pcd, -10, reach);
         sheet.DiameterCallout(cx, cy, d.FlangeOuter, -40, reach);
         sheet.VerticalDimension(cx - d.ClampWidth / 2.0, cy + outer, cx - d.ClampWidth / 2.0, bracketTop, cx - d.ClampWidth / 2.0 - th * 3);
-
+        sheet.DiameterCallout(cx, cy, d.FlapDiameter, 160, reach);
+        sheet.VerticalDimension(cx - barHalf, cy - d.BarLength / 2.0, cx - barHalf, cy + d.BarLength / 2.0, cx - outer - th * 6);
+        sheet.VerticalDimension(pipeX + d.PipeDiameter, bracketTop + d.HandleThickness, pipeX + d.PipeDiameter, bracketTop + d.HandleThickness + d.PipeLength, pipeX + d.PipeDiameter + th * 3);
         sheet.ViewLabel("FRONT VIEW", cx, cy - outer - th * 5);
     }
 
@@ -386,9 +393,13 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
     private static double Weight(double areaMm2, double thicknessMm, int quantity, double density) =>
         areaMm2 * thicknessMm * 1e-9 * density * quantity;
 
-    private static DamperData Calculate(double insideDiameter, FabricationRuleSet r)
+    private static double Pick(FabricationPartInput input, string key, double fallback) =>
+    input.Sizes.TryGetValue(key, out var v) && double.IsFinite(v) && v > 0 ? v : fallback;
+
+    private static DamperData Calculate(FabricationPartInput input, FabricationRuleSet r)
     {
-        var flangeInner = insideDiameter + r.Number("flange_id_offset");
+        var insideDiameter = input.Size(FabricationSizeKeys.InsideDiameter);
+        var flangeInner = Pick(input, FabricationSizeKeys.FlangeInner, insideDiameter + r.Number("flange_id_offset"));
 
         var data = new DamperData
         {
@@ -398,10 +409,10 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
             Length = r.Number("damper_length"),
 
             FlangeInner = flangeInner,
-            Pcd = flangeInner + r.Number("flange_pcd_offset"),
-            FlangeOuter = flangeInner + r.Number("flange_od_offset"),
-            HoleDiameter = r.Number("flange_hole_dia"),
-            HoleCount = r.Count("flange_hole_count"),
+            Pcd = Pick(input, FabricationSizeKeys.FlangePcd, flangeInner + r.Number("flange_pcd_offset")),
+            FlangeOuter = Pick(input, FabricationSizeKeys.FlangeOuter, flangeInner + r.Number("flange_od_offset")),
+            HoleDiameter = Pick(input, FabricationSizeKeys.FlangeHoleDia, r.Number("flange_hole_dia")),
+            HoleCount = (int)Math.Round(Pick(input, FabricationSizeKeys.FlangeHoleCount, r.Count("flange_hole_count"))),
             FlangeThickness = r.Number("flange_thickness"),
             FlangeQuantity = r.Count("flange_qty"),
 
