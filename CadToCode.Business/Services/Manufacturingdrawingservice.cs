@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using netDxf;
 using netDxf.Entities;
+using Bounds = CadToCode.Business.Services.GeoBounds;
 
 namespace CadToCode.Business.Services;
 
@@ -333,7 +334,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
 
             var baseName = $"{index:00}_{Sanitize((sheet.DrgNo.Length > 0 && !sheet.DrgNo.StartsWith("J", StringComparison.Ordinal) ? sheet.DrgNo + "_" : string.Empty) + sheet.Name)}";
             var fileName = baseName + ".step";
-            var entities = ToDrawingEntities(DropOutliers(sheet.Items));
+            var entities = ToDrawingEntities(sheet.Items);
 
             var outcome = ManufacturingStepBuilder.Build(
                 entities,
@@ -756,6 +757,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         }
 
         var index = 0;
+        var ledger = new ManufacturingEntityLedger();
 
         foreach (var sheet in plan.Sheets)
         {
@@ -763,7 +765,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
             index++;
 
             var partDoc = new DxfDocument(doc.DrawingVariables.AcadVer);
-            var count = BuildSheet(partDoc, sheet.Items, sheet.Name, sheet.DrgNo, job.OriginalFileName);
+            var count = BuildSheet(partDoc, sheet.Items, sheet.Name, sheet.DrgNo, job.OriginalFileName, ledger);
             var fileName = $"{index:00}_{Sanitize((sheet.DrgNo.Length > 0 && !sheet.DrgNo.StartsWith("J", StringComparison.Ordinal) ? sheet.DrgNo + "_" : string.Empty) + sheet.Name)}.dxf";
 
             partDoc.Save(Path.Combine(outDir, fileName));
@@ -774,6 +776,10 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
                 Name = sheet.Name,
                 DrawingNumber = sheet.DrgNo,
                 EntityCount = count,
+                SourceEntityCount = ledger.CountComponent(sheet.Name),
+                FlaggedCount = ledger.Count(sheet.Name, ManufacturingEntityLedger.Flagged),
+                RemovedCount = ledger.Count(sheet.Name, ManufacturingEntityLedger.Removed),
+                Traces = ledger.Traces(sheet.Name),
                 FileName = fileName,
                 DownloadUrl = $"/CadAssist/ManufacturingDownload?jobId={job.Id}&file={Uri.EscapeDataString(fileName)}"
             });
@@ -783,6 +789,10 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         result.Success = true;
+        result.SkippedSmall.AddRange(plan.SkippedSmall);
+        result.UnmatchedDimensions = plan.Unmatched;
+        result.TotalFlagged = ledger.Count(ManufacturingEntityLedger.Flagged);
+        result.TotalRemoved = ledger.Count(ManufacturingEntityLedger.Removed);
         result.ZipDownloadUrl = $"/CadAssist/ManufacturingZip?jobId={job.Id}";
         result.ElapsedMs = clock.ElapsedMilliseconds;
         return result;
@@ -831,9 +841,11 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         }
 
         plan.Skipped.AddRange(analysis.SkippedSmall);
+        plan.SkippedSmall.AddRange(analysis.SkippedSmall);
         ct.ThrowIfCancellationRequested();
 
         var assigned = AssignAnnotations(analysis, settings);
+        plan.Unmatched = assigned.Unmatched;
 
         if (assigned.Unmatched > 0)
         {
@@ -1101,36 +1113,9 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
     {
         public List<PartSheet> Sheets = new();
         public List<string> Skipped = new();
+        public List<string> SkippedSmall = new();
         public List<string> Warnings = new();
-    }
-
-    private struct Bounds
-    {
-        public double MinX, MinY, MaxX, MaxY;
-        public bool Valid;
-
-        public void Add(double x, double y)
-        {
-            if (!Valid) { MinX = MaxX = x; MinY = MaxY = y; Valid = true; return; }
-            if (x < MinX) MinX = x;
-            if (x > MaxX) MaxX = x;
-            if (y < MinY) MinY = y;
-            if (y > MaxY) MaxY = y;
-        }
-
-        public void Add(Bounds b)
-        {
-            if (!b.Valid) return;
-            Add(b.MinX, b.MinY);
-            Add(b.MaxX, b.MaxY);
-        }
-
-        public double DistanceTo(double x, double y)
-        {
-            var dx = Math.Max(Math.Max(MinX - x, 0), x - MaxX);
-            var dy = Math.Max(Math.Max(MinY - y, 0), y - MaxY);
-            return Math.Sqrt(dx * dx + dy * dy);
-        }
+        public int Unmatched;
     }
 
     // --------------------------------------------------------------- analysis
@@ -1548,35 +1533,9 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
 
     // --------------------------------------------------------------- cropping
 
-    private static bool Inside(Bounds b, Bounds w) =>
-        b.Valid && b.MinX >= w.MinX && b.MaxX <= w.MaxX && b.MinY >= w.MinY && b.MaxY <= w.MaxY;
+    private static bool Inside(Bounds b, Bounds w) => ManufacturingGeometry.Inside(b, w);
 
-    private static bool ClipLine(Line l, Bounds w, out EntityObject clipped)
-    {
-        clipped = l;
-        double x0 = l.StartPoint.X, y0 = l.StartPoint.Y, x1 = l.EndPoint.X, y1 = l.EndPoint.Y;
-        double dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1;
-
-        bool Clip(double p, double q)
-        {
-            if (p == 0) return q >= 0;
-            var r = q / p;
-
-            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
-            else { if (r < t0) return false; if (r < t1) t1 = r; }
-
-            return true;
-        }
-
-        if (!Clip(-dx, x0 - w.MinX) || !Clip(dx, w.MaxX - x0) || !Clip(-dy, y0 - w.MinY) || !Clip(dy, w.MaxY - y0)) return false;
-        if (t1 <= t0) return false;
-        if (l.Clone() is not Line c) return false;
-
-        c.StartPoint = new Vector3(x0 + t0 * dx, y0 + t0 * dy, l.StartPoint.Z);
-        c.EndPoint = new Vector3(x0 + t1 * dx, y0 + t1 * dy, l.EndPoint.Z);
-        clipped = c;
-        return true;
-    }
+    private static bool ClipLine(Line l, Bounds w, out EntityObject clipped) => ManufacturingGeometry.ClipLine(l, w, out clipped);
 
     private static List<EntityObject> CropEntities(Analysis a, Bounds win)
     {
@@ -1629,47 +1588,9 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
 
     // --------------------------------------------------------------- geometry
 
-    private static Bounds BoxOf(EntityObject e)
-    {
-        var b = new Bounds();
+    private static Bounds BoxOf(EntityObject e) => ManufacturingGeometry.BoxOf(e);
 
-        switch (e)
-        {
-            case Line l: b.Add(l.StartPoint.X, l.StartPoint.Y); b.Add(l.EndPoint.X, l.EndPoint.Y); break;
-            case Circle c: b.Add(c.Center.X - c.Radius, c.Center.Y - c.Radius); b.Add(c.Center.X + c.Radius, c.Center.Y + c.Radius); break;
-            case Arc a: b.Add(a.Center.X - a.Radius, a.Center.Y - a.Radius); b.Add(a.Center.X + a.Radius, a.Center.Y + a.Radius); break;
-            case Ellipse el:
-                var r = Math.Max(el.MajorAxis, el.MinorAxis);
-                b.Add(el.Center.X - r, el.Center.Y - r);
-                b.Add(el.Center.X + r, el.Center.Y + r);
-                break;
-            case Polyline2D p2: foreach (var v in p2.Vertexes) b.Add(v.Position.X, v.Position.Y); break;
-            case netDxf.Entities.Solid so:
-                b.Add(so.FirstVertex.X, so.FirstVertex.Y);
-                b.Add(so.SecondVertex.X, so.SecondVertex.Y);
-                b.Add(so.ThirdVertex.X, so.ThirdVertex.Y);
-                b.Add(so.FourthVertex.X, so.FourthVertex.Y);
-                break;
-            case Polyline3D p3: foreach (var v in p3.Vertexes) b.Add(v.X, v.Y); break;
-            case Text t: b.Add(t.Position.X, t.Position.Y); break;
-            case MText m: b.Add(m.Position.X, m.Position.Y); break;
-            case netDxf.Entities.Point pt: b.Add(pt.Position.X, pt.Position.Y); break;
-        }
-
-        return b;
-    }
-
-    private static Bounds BoxOfDimension(Dimension d)
-    {
-        var b = new Bounds();
-
-        if (d.Block != null)
-        {
-            foreach (var e in d.Block.Entities) b.Add(BoxOf(e));
-        }
-
-        return b;
-    }
+    private static Bounds BoxOfDimension(Dimension d) => ManufacturingGeometry.BoxOfDimension(d);
 
     private static List<(double X, double Y)> DimPoints(Dimension d)
     {
@@ -1756,9 +1677,18 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         return res;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EntityObject, EntityObject> CloneSources = new();
+
+    private static EntityObject? SourceOf(EntityObject clone) =>
+        CloneSources.TryGetValue(clone, out var src) ? src : null;
+
     private static void AddClone(List<EntityObject> list, EntityObject e)
     {
-        if (e.Clone() is EntityObject copy) list.Add(copy);
+        if (e.Clone() is EntityObject copy)
+        {
+            CloneSources.AddOrUpdate(copy, e);
+            list.Add(copy);
+        }
     }
 
     private static void AddDimensionClone(List<EntityObject> list, EntityObject e)
@@ -1766,11 +1696,12 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         if (e.Clone() is EntityObject copy)
         {
             copy.Color = AciColor.Blue;
+            CloneSources.AddOrUpdate(copy, e);
             list.Add(copy);
         }
     }
 
-    private static List<EntityObject> DropOutliers(List<EntityObject> items)
+    private static List<EntityObject> DropOutliers(List<EntityObject> items, ManufacturingEntityLedger? ledger = null)
     {
         var cx = new List<double>();
         var cy = new List<double>();
@@ -1785,32 +1716,31 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
             cy.Add((b.MinY + b.MaxY) / 2);
         }
 
-        if (cx.Count < 10) return items;
+        if (cx.Count < 10 || ledger == null) return items;
 
         cx.Sort();
         cy.Sort();
 
         double P(List<double> v, double q) => v[(int)Math.Round((v.Count - 1) * q)];
-
         double x0 = P(cx, 0.1), x1 = P(cx, 0.9), y0 = P(cy, 0.1), y1 = P(cy, 0.9);
         double sx = Math.Max(x1 - x0, 1), sy = Math.Max(y1 - y0, 1);
-        var res = new List<EntityObject>();
 
         foreach (var e in items)
         {
             var b = BoxOf(e);
 
-            if (!b.Valid) { res.Add(e); continue; }
+            if (!b.Valid) continue;
 
             var mx = (b.MinX + b.MaxX) / 2;
             var my = (b.MinY + b.MaxY) / 2;
 
-            if (mx < x0 - sx || mx > x1 + sx || my < y0 - sy || my > y1 + sy) continue;
-
-            res.Add(e);
+            if (mx < x0 - sx || mx > x1 + sx || my < y0 - sy || my > y1 + sy)
+            {
+                ledger.Mark(e, ManufacturingEntityLedger.Flagged, "Centre is outside the 10th-90th percentile range of this sheet. Kept in the drawing.");
+            }
         }
 
-        return res.Count > 0 ? res : items;
+        return items;
     }
 
     // ------------------------------------------------------------------ sheet
@@ -1831,9 +1761,14 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         return "NTS";
     }
 
-    private static int BuildSheet(DxfDocument doc, List<EntityObject> items, string partName, string drgNo, string gaFile)
+    private static int BuildSheet(DxfDocument doc, List<EntityObject> items, string partName, string drgNo, string gaFile, ManufacturingEntityLedger? ledger = null)
     {
-        items = DropOutliers(items);
+        if (ledger != null)
+        {
+            foreach (var item in items) ledger.Register(item, SourceOf(item), partName);
+        }
+
+        items = DropOutliers(items, ledger);
 
         var bounds = new Bounds();
 

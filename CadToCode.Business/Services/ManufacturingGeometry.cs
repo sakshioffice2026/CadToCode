@@ -1,0 +1,199 @@
+﻿using netDxf;
+using netDxf.Entities;
+
+namespace CadToCode.Business.Services;
+
+public struct GeoBounds
+{
+    public double MinX, MinY, MaxX, MaxY;
+    public bool Valid;
+
+    public void Add(double x, double y)
+    {
+        if (double.IsNaN(x) || double.IsNaN(y) || double.IsInfinity(x) || double.IsInfinity(y)) return;
+
+        if (!Valid)
+        {
+            MinX = MaxX = x;
+            MinY = MaxY = y;
+            Valid = true;
+            return;
+        }
+
+        if (x < MinX) MinX = x;
+        if (x > MaxX) MaxX = x;
+        if (y < MinY) MinY = y;
+        if (y > MaxY) MaxY = y;
+    }
+
+    public void Add(GeoBounds b)
+    {
+        if (!b.Valid) return;
+        Add(b.MinX, b.MinY);
+        Add(b.MaxX, b.MaxY);
+    }
+
+    public double DistanceTo(double x, double y)
+    {
+        var dx = Math.Max(Math.Max(MinX - x, 0), x - MaxX);
+        var dy = Math.Max(Math.Max(MinY - y, 0), y - MaxY);
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+}
+
+public static class ManufacturingGeometry
+{
+    private static readonly Vector3 WorldZ = Vector3.UnitZ;
+
+    private static bool IsWorldNormal(Vector3 n) =>
+        Math.Abs(n.X) < 1e-12 && Math.Abs(n.Y) < 1e-12 && n.Z > 0;
+
+    private static void AddOcs(ref GeoBounds b, double x, double y, double z, Vector3 normal)
+    {
+        if (IsWorldNormal(normal))
+        {
+            b.Add(x, y);
+            return;
+        }
+
+        var w = MathHelper.Transform(new Vector3(x, y, z), normal, CoordinateSystem.Object, CoordinateSystem.World);
+        b.Add(w.X, w.Y);
+    }
+
+    public static GeoBounds BoxOf(EntityObject e)
+    {
+        var b = new GeoBounds();
+
+        switch (e)
+        {
+            case Line l:
+                b.Add(l.StartPoint.X, l.StartPoint.Y);
+                b.Add(l.EndPoint.X, l.EndPoint.Y);
+                break;
+
+            case Circle c:
+                AddOcs(ref b, c.Center.X - c.Radius, c.Center.Y - c.Radius, c.Center.Z, c.Normal);
+                AddOcs(ref b, c.Center.X + c.Radius, c.Center.Y - c.Radius, c.Center.Z, c.Normal);
+                AddOcs(ref b, c.Center.X + c.Radius, c.Center.Y + c.Radius, c.Center.Z, c.Normal);
+                AddOcs(ref b, c.Center.X - c.Radius, c.Center.Y + c.Radius, c.Center.Z, c.Normal);
+                break;
+
+            case Arc a:
+                AddArc(ref b, a);
+                break;
+
+            case Ellipse el:
+                {
+                    var rot = el.Rotation * Math.PI / 180.0;
+                    var ra = el.MajorAxis * 0.5;
+                    var rb = el.MinorAxis * 0.5;
+                    var hx = Math.Sqrt(Math.Pow(ra * Math.Cos(rot), 2) + Math.Pow(rb * Math.Sin(rot), 2));
+                    var hy = Math.Sqrt(Math.Pow(ra * Math.Sin(rot), 2) + Math.Pow(rb * Math.Cos(rot), 2));
+                    AddOcs(ref b, el.Center.X - hx, el.Center.Y - hy, el.Center.Z, el.Normal);
+                    AddOcs(ref b, el.Center.X + hx, el.Center.Y - hy, el.Center.Z, el.Normal);
+                    AddOcs(ref b, el.Center.X + hx, el.Center.Y + hy, el.Center.Z, el.Normal);
+                    AddOcs(ref b, el.Center.X - hx, el.Center.Y + hy, el.Center.Z, el.Normal);
+                    break;
+                }
+
+            case Polyline2D p2:
+                foreach (var v in p2.Vertexes)
+                {
+                    AddOcs(ref b, v.Position.X, v.Position.Y, p2.Elevation, p2.Normal);
+                }
+
+                break;
+
+            case Polyline3D p3:
+                foreach (var v in p3.Vertexes) b.Add(v.X, v.Y);
+                break;
+
+            case Solid so:
+                AddOcs(ref b, so.FirstVertex.X, so.FirstVertex.Y, so.Elevation, so.Normal);
+                AddOcs(ref b, so.SecondVertex.X, so.SecondVertex.Y, so.Elevation, so.Normal);
+                AddOcs(ref b, so.ThirdVertex.X, so.ThirdVertex.Y, so.Elevation, so.Normal);
+                AddOcs(ref b, so.FourthVertex.X, so.FourthVertex.Y, so.Elevation, so.Normal);
+                break;
+
+            case Text t:
+                AddOcs(ref b, t.Position.X, t.Position.Y, t.Position.Z, t.Normal);
+                break;
+
+            case MText m:
+                b.Add(m.Position.X, m.Position.Y);
+                break;
+
+            case netDxf.Entities.Point pt:
+                b.Add(pt.Position.X, pt.Position.Y);
+                break;
+        }
+
+        return b;
+    }
+
+    private static void AddArc(ref GeoBounds b, Arc a)
+    {
+        var start = a.StartAngle;
+        var end = a.EndAngle;
+
+        while (end <= start) end += 360.0;
+
+        void P(double deg)
+        {
+            var rad = deg * Math.PI / 180.0;
+            AddOcs(ref b, a.Center.X + a.Radius * Math.Cos(rad), a.Center.Y + a.Radius * Math.Sin(rad), a.Center.Z, a.Normal);
+        }
+
+        P(start);
+        P(end);
+
+        var first = Math.Ceiling(start / 90.0) * 90.0;
+
+        for (var q = first; q < end; q += 90.0)
+        {
+            P(q);
+        }
+    }
+
+    public static GeoBounds BoxOfDimension(Dimension d)
+    {
+        var b = new GeoBounds();
+
+        if (d.Block != null)
+        {
+            foreach (var e in d.Block.Entities) b.Add(BoxOf(e));
+        }
+
+        return b;
+    }
+
+    public static bool Inside(GeoBounds b, GeoBounds w) =>
+        b.Valid && b.MinX >= w.MinX && b.MaxX <= w.MaxX && b.MinY >= w.MinY && b.MaxY <= w.MaxY;
+
+    public static bool ClipLine(Line l, GeoBounds w, out EntityObject clipped)
+    {
+        clipped = l;
+        double x0 = l.StartPoint.X, y0 = l.StartPoint.Y, x1 = l.EndPoint.X, y1 = l.EndPoint.Y;
+        double dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1;
+
+        bool Clip(double p, double q)
+        {
+            if (p == 0) return q >= 0;
+            var r = q / p;
+
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+
+            return true;
+        }
+
+        if (!Clip(-dx, x0 - w.MinX) || !Clip(dx, w.MaxX - x0) || !Clip(-dy, y0 - w.MinY) || !Clip(dy, w.MaxY - y0)) return false;
+        if (t1 < t0) return false;
+        if (l.Clone() is not Line c) return false;
+
+        c.StartPoint = new Vector3(x0 + t0 * dx, y0 + t0 * dy, l.StartPoint.Z);
+        c.EndPoint = new Vector3(x0 + t1 * dx, y0 + t1 * dy, l.EndPoint.Z);
+        clipped = c;
+        return true;
+    }
+}
