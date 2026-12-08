@@ -21,6 +21,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<ExtractedPart> ExtractedParts => Set<ExtractedPart>();
     public DbSet<GeneratedDrawing> GeneratedDrawings => Set<GeneratedDrawing>();
     public DbSet<PartRule> PartRules => Set<PartRule>();
+    public DbSet<FabricationRule> FabricationRules => Set<FabricationRule>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
