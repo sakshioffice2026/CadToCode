@@ -1,4 +1,8 @@
+using CadToCode.Business.Services;
+using CadToCode.Business.Services.Fabrication;
 using CadToCode.Database;
+using CadToCode.Database.Entities;
+using CadToCode.Models.Options;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using netDxf;
@@ -6,9 +10,6 @@ using netDxf.Entities;
 using System;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
-using CadToCode.Database.Entities;
-using CadToCode.Models.Options;
-using CadToCode.Business.Services;
 using Box = CadToCode.Business.Services.GeoBounds;
 namespace Web.Controllers;
 
@@ -340,6 +341,83 @@ public class DxfProcessingController : Controller
         return File(ms, "application/zip", $"Job_{jobId}_Manufacturing_Drawings.zip");
     }
 
+    // ---------------------------------------------------------------- fabrication
+
+    private string FabricationDirectory(int jobId) =>
+        Path.Combine(_env.WebRootPath, "uploads", $"Fabrication_Job_{jobId}");
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReadFabricationParts(int jobId, [FromServices] FabricationDrawingService fabrication)
+    {
+        var job = await _db.DxfJobs.FirstOrDefaultAsync(j => j.Id == jobId);
+        if (job == null) return NotFound(new { success = false, message = "Job not found." });
+
+        var src = Path.Combine(_env.WebRootPath, job.StoredFilePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!System.IO.File.Exists(src))
+            return NotFound(new { success = false, message = "Original DXF file is missing." });
+
+        try
+        {
+            var data = fabrication.ReadGa(src, jobId);
+            return Json(new { success = true, jobId, jobNo = data.JobNo, parts = data.Parts, warnings = data.Warnings });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { success = false, message = "Could not read GA sizes: " + ex.Message });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateFabricationDrawings(
+        int jobId,
+        string? payload,
+        [FromServices] FabricationDrawingService fabrication,
+        CancellationToken cancellationToken)
+    {
+        if (!await _db.DxfJobs.AnyAsync(j => j.Id == jobId, cancellationToken))
+            return NotFound(new { success = false, message = "Job not found." });
+
+        CadToCode.Models.Dtos.FabricationRequest? request = null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(payload))
+                request = System.Text.Json.JsonSerializer.Deserialize<CadToCode.Models.Dtos.FabricationRequest>(payload,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return BadRequest(new { success = false, message = "Invalid part data." });
+        }
+
+        if (request == null)
+            return BadRequest(new { success = false, message = "No part data received." });
+
+        request.JobId = jobId;
+
+        var result = await fabrication.GenerateAsync(
+            request, FabricationDirectory(jobId), $"/uploads/Fabrication_Job_{jobId}", cancellationToken);
+
+        if (!result.Success)
+            return BadRequest(new { success = false, message = result.Error });
+
+        return Json(new { success = true, jobId, files = result.Files, warnings = result.Warnings });
+    }
+
+    [HttpGet]
+    public IActionResult DownloadFabricationZip(int jobId)
+    {
+        var dir = FabricationDirectory(jobId);
+        var files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.dxf") : Array.Empty<string>();
+        if (files.Length == 0) return NotFound("No fabrication drawings generated for this job.");
+
+        var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+        {
+            foreach (var file in files) zip.CreateEntryFromFile(file, Path.GetFileName(file));
+        }
+        ms.Position = 0;
+        return File(ms, "application/zip", $"Job_{jobId}_Fabrication_Drawings.zip");
+    }
     // -------------------------------------------------------------- analysis
 
     private sealed class Analysis

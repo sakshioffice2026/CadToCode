@@ -1,6 +1,7 @@
 using CadToCode.Business.Interfaces;
 using CadToCode.Business.Sandbox;
 using CadToCode.Business.Services;
+using CadToCode.Business.Services.Fabrication;
 using CadToCode.Core;
 using CadToCode.Core.Calculators;
 using CadToCode.Core.Rules;
@@ -121,6 +122,19 @@ builder.Services.AddSingleton<IDxfGeometryParser, DxfGeometryParser>();
 builder.Services.AddSingleton<IBlueprintOcrService, BlueprintOcrService>();
 builder.Services.AddScoped<IDrawingProcessingService, DrawingProcessingService>();
 builder.Services.AddScoped<ICadLibraryService, CadLibraryService>();
+builder.Services.AddSingleton<GaParameterReader>();
+builder.Services.AddSingleton<IPartDrawingTemplate, InletFlexibleTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, InletFlexibleTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, InletDamperTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, InletDamperTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, OutletSilencerTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, OutletSilencerTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, HubTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, HubTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, ImpellerTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, ImpellerTemplate>();
+builder.Services.AddSingleton<IPartDrawingTemplate, BlowerDetailsTemplate>();
+builder.Services.AddScoped<FabricationDrawingService>();
 var app = builder.Build();
 
 {

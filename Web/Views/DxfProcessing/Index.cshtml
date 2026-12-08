@@ -61,146 +61,317 @@
     </div>
 </section>
 
+<section class="cc-panel mt-4 d-none" id="fabSection">
+    <div class="cc-panel-header">
+        <h2 class="cc-panel-title">Fabrication drawings (template based)</h2>
+    </div>
+    <div class="cc-panel-body">
+        <p class="text-muted small mb-3">Check the sizes read from the GA. Correct or enter them before generating.</p>
+        <div class="row g-2 mb-3">
+            <div class="col-md-2">
+                <label class="form-label small" for="fabJobNo">Job no.</label>
+                <input type="text" class="form-control form-control-sm" id="fabJobNo" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small" for="fabClient">Client</label>
+                <input type="text" class="form-control form-control-sm" id="fabClient" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small" for="fabDrawn">Drawn by</label>
+                <input type="text" class="form-control form-control-sm" id="fabDrawn" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small" for="fabChecked">Checked by</label>
+                <input type="text" class="form-control form-control-sm" id="fabChecked" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small" for="fabApproved">Approved by</label>
+                <input type="text" class="form-control form-control-sm" id="fabApproved" />
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-3">
+                <thead>
+                    <tr>
+                        <th style="width:70px">Include</th>
+                        <th>Part</th>
+                        <th style="width:240px">Drawing no.</th>
+                        <th style="width:180px">Inside diameter (mm)</th>
+                    </tr>
+                </thead>
+                <tbody id="fabBody"></tbody>
+            </table>
+        </div>
+        <button type="button" class="cc-btn cc-btn-primary" id="fabBtn">Generate Fabrication Drawings</button>
+        <a id="fabZipBtn" class="cc-btn cc-btn-ghost cc-btn-small d-none" href="#">Download All (ZIP)</a>
+        <ul class="list-group mt-3" id="fabList"></ul>
+        <ul class="small text-muted mt-3" id="fabWarnings"></ul>
+    </div>
+</section>
+
 @section Scripts {
-<script>
-(function () {
-  let jobId = null;
-  let items = [];
-  const form = document.getElementById('uploadForm');
-  const alertBox = document.getElementById('statusAlert');
-  const reviewSection = document.getElementById('reviewSection');
-  const reviewBody = document.getElementById('reviewBody');
-  const resSection = document.getElementById('resultsSection');
-  const list = document.getElementById('resultsList');
-  const zipBtn = document.getElementById('zipBtn');
-  const skippedNote = document.getElementById('skippedNote');
-  const summaryNote = document.getElementById('summaryNote');
-  const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
+    <script>
+        (function () {
+          let jobId = null;
+          let items = [];
+          const form = document.getElementById('uploadForm');
+          const alertBox = document.getElementById('statusAlert');
+          const reviewSection = document.getElementById('reviewSection');
+          const reviewBody = document.getElementById('reviewBody');
+          const resSection = document.getElementById('resultsSection');
+          const list = document.getElementById('resultsList');
+          const zipBtn = document.getElementById('zipBtn');
+          const skippedNote = document.getElementById('skippedNote');
+          const summaryNote = document.getElementById('summaryNote');
+          const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
 
-  function show(msg, type) {
-    alertBox.className = 'alert mt-3 alert-' + type;
-    alertBox.textContent = msg;
-  }
+          function show(msg, type) {
+            alertBox.className = 'alert mt-3 alert-' + type;
+            alertBox.textContent = msg;
+          }
 
-  function renderReview() {
-    reviewBody.innerHTML = '';
-    items.forEach((it, i) => {
-      const tr = document.createElement('tr');
+          function renderReview() {
+            reviewBody.innerHTML = '';
+            items.forEach((it, i) => {
+              const tr = document.createElement('tr');
 
-      const tdInc = document.createElement('td');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.checked = it.include; cb.dataset.i = i;
-      cb.addEventListener('change', () => { it.include = cb.checked; });
-      tdInc.appendChild(cb);
+              const tdInc = document.createElement('td');
+              const cb = document.createElement('input');
+              cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.checked = it.include; cb.dataset.i = i;
+              cb.addEventListener('change', () => { it.include = cb.checked; });
+              tdInc.appendChild(cb);
 
-      const tdKind = document.createElement('td');
-      tdKind.textContent = it.kind === 'component' ? 'Component' : (it.drgNo ? 'Callout' : 'Label');
+              const tdKind = document.createElement('td');
+              tdKind.textContent = it.kind === 'component' ? 'Component' : (it.drgNo ? 'Callout' : 'Label');
 
-      const tdName = document.createElement('td');
-      const nameIn = document.createElement('input');
-      nameIn.type = 'text'; nameIn.className = 'form-control form-control-sm'; nameIn.value = it.name;
-      nameIn.addEventListener('input', () => { it.name = nameIn.value; });
-      tdName.appendChild(nameIn);
-      if (it.drgNo) {
-        const small = document.createElement('div');
-        small.className = 'text-muted small'; small.textContent = 'DRG NO. ' + it.drgNo;
-        tdName.appendChild(small);
-      }
+              const tdName = document.createElement('td');
+              const nameIn = document.createElement('input');
+              nameIn.type = 'text'; nameIn.className = 'form-control form-control-sm'; nameIn.value = it.name;
+              nameIn.addEventListener('input', () => { it.name = nameIn.value; });
+              tdName.appendChild(nameIn);
+              if (it.drgNo) {
+                const small = document.createElement('div');
+                small.className = 'text-muted small'; small.textContent = 'DRG NO. ' + it.drgNo;
+                tdName.appendChild(small);
+              }
 
-      const tdCount = document.createElement('td');
-      tdCount.textContent = it.kind === 'component' ? it.entities : '—';
+              const tdCount = document.createElement('td');
+              tdCount.textContent = it.kind === 'component' ? it.entities : '—';
 
-      const tdMerge = document.createElement('td');
-      if (it.kind === 'component') {
-        const sel = document.createElement('select');
-        sel.className = 'form-select form-select-sm';
-        const none = document.createElement('option'); none.value = ''; none.textContent = '— none —'; sel.appendChild(none);
-        items.filter(o => o.kind === 'component' && o.key !== it.key).forEach(o => {
-          const op = document.createElement('option'); op.value = o.key; op.textContent = o.name; sel.appendChild(op);
-        });
-        sel.value = it.mergeInto || '';
-        sel.addEventListener('change', () => { it.mergeInto = sel.value || null; });
-        tdMerge.appendChild(sel);
-      } else tdMerge.textContent = '—';
+              const tdMerge = document.createElement('td');
+              if (it.kind === 'component') {
+                const sel = document.createElement('select');
+                sel.className = 'form-select form-select-sm';
+                const none = document.createElement('option'); none.value = ''; none.textContent = '— none —'; sel.appendChild(none);
+                items.filter(o => o.kind === 'component' && o.key !== it.key).forEach(o => {
+                  const op = document.createElement('option'); op.value = o.key; op.textContent = o.name; sel.appendChild(op);
+                });
+                sel.value = it.mergeInto || '';
+                sel.addEventListener('change', () => { it.mergeInto = sel.value || null; });
+                tdMerge.appendChild(sel);
+              } else tdMerge.textContent = '—';
 
-      tr.append(tdInc, tdKind, tdName, tdCount, tdMerge);
-      reviewBody.appendChild(tr);
-    });
-  }
+              tr.append(tdInc, tdKind, tdName, tdCount, tdMerge);
+              reviewBody.appendChild(tr);
+            });
+          }
 
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    reviewSection.classList.add('d-none'); resSection.classList.add('d-none');
-    show('Uploading and extracting…', 'info');
-    try {
-      const res = await fetch('/DxfProcessing/UploadGaDxf', { method: 'POST', body: new FormData(form) });
-      const data = await res.json();
-      if (!res.ok || !data.success) { show(data.message || 'Upload failed.', 'danger'); return; }
-      jobId = data.jobId;
-      items = data.items;
-      show('Extraction complete: ' + data.layerCount + ' part(s) found (job #' + data.jobId + '). Review them below.', 'success');
-      renderReview();
-      reviewSection.classList.remove('d-none');
-    } catch (err) { show('Error: ' + err.message, 'danger'); }
-  });
+          const fabSection = document.getElementById('fabSection');
+          const fabBody = document.getElementById('fabBody');
+          const fabList = document.getElementById('fabList');
+          const fabWarnings = document.getElementById('fabWarnings');
+          const fabZipBtn = document.getElementById('fabZipBtn');
+          const diameterCodes = ['04', '05', '06'];
+          let fabParts = [];
 
-  document.getElementById('generateBtn').addEventListener('click', async () => {
-    const btn = document.getElementById('generateBtn');
-    btn.disabled = true; btn.textContent = 'Generating…';
-    const fd = new FormData();
-    fd.append('jobId', jobId);
-    fd.append('selections', JSON.stringify(items.map(i => ({ key: i.key, name: i.name, include: i.include, mergeInto: i.mergeInto }))));
-    fd.append('__RequestVerificationToken', token);
-    try {
-      const res = await fetch('/DxfProcessing/GenerateManufacturingDrawings', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok || !data.success) { show(data.message || 'Generation failed.', 'danger'); return; }
-      list.innerHTML = '';
-      data.files.forEach(f => {
-        const li = document.createElement('li');
-        li.className = 'list-group-item';
-        const row = document.createElement('div');
-        row.className = 'd-flex justify-content-between align-items-center';
-        const name = document.createElement('span');
-        name.textContent = f.part + ' (' + f.fileName + ', ' + f.entities + ' entities)';
-        const a = document.createElement('a');
-        a.href = f.url; a.download = f.fileName; a.className = 'cc-btn cc-btn-ghost cc-btn-small';
-        a.textContent = 'Download';
-        row.append(name, a);
-        li.appendChild(row);
-        const info = document.createElement('div');
-        info.className = 'small text-muted mt-1';
-        info.textContent = 'Source: ' + f.sourceEntities + ' | Flagged: ' + f.flagged + ' | Removed: ' + f.removed;
-        li.appendChild(info);
-        if (f.traces && f.traces.length) {
-          const det = document.createElement('details');
-          det.className = 'small mt-1';
-          const sum = document.createElement('summary');
-          sum.textContent = 'Entities needing review (' + f.traces.length + ')';
-          det.appendChild(sum);
-          const ul = document.createElement('ul');
-          ul.className = 'mb-0';
-          f.traces.forEach(t => {
-            const tl = document.createElement('li');
-            tl.textContent = t.handle + ' | ' + t.entityType + ' | ' + t.layer + ' | ' + t.status + ' | ' + t.reason;
-            ul.appendChild(tl);
+          function showWarnings(warnings) {
+            fabWarnings.innerHTML = '';
+            (warnings || []).forEach(w => {
+              const li = document.createElement('li');
+              li.textContent = w;
+              fabWarnings.appendChild(li);
+            });
+          }
+
+          function textInput(value, onInput, type) {
+            const input = document.createElement('input');
+            input.type = type || 'text';
+            input.className = 'form-control form-control-sm';
+            input.value = value;
+            input.addEventListener('input', () => onInput(input.value));
+            return input;
+          }
+
+          function renderFabrication() {
+            fabBody.innerHTML = '';
+            fabParts.forEach(p => {
+              const tr = document.createElement('tr');
+
+              const tdInc = document.createElement('td');
+              const cb = document.createElement('input');
+              cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.checked = p.include;
+              cb.addEventListener('change', () => { p.include = cb.checked; });
+              tdInc.appendChild(cb);
+
+              const tdName = document.createElement('td');
+              tdName.textContent = p.name;
+
+              const tdDrg = document.createElement('td');
+              tdDrg.appendChild(textInput(p.drawingNo || '', v => { p.drawingNo = v.trim(); }));
+
+              const tdDia = document.createElement('td');
+              if (diameterCodes.includes(p.drawingCode)) {
+                const dia = textInput(p.sizes.inside_diameter || '', v => {
+                  const n = parseFloat(v);
+                  if (Number.isFinite(n) && n > 0) p.sizes.inside_diameter = n;
+                  else delete p.sizes.inside_diameter;
+                }, 'number');
+                dia.min = '1'; dia.step = '0.1';
+                tdDia.appendChild(dia);
+              } else tdDia.textContent = '—';
+
+              tr.append(tdInc, tdName, tdDrg, tdDia);
+              fabBody.appendChild(tr);
+            });
+          }
+
+          async function loadFabrication() {
+            const fd = new FormData();
+            fd.append('jobId', jobId);
+            fd.append('__RequestVerificationToken', token);
+            try {
+              const res = await fetch('/DxfProcessing/ReadFabricationParts', { method: 'POST', body: fd });
+              const data = await res.json();
+              if (!res.ok || !data.success) { show(data.message || 'Could not read GA sizes.', 'warning'); return; }
+              fabParts = data.parts.map(p => Object.assign({}, p, { sizes: p.sizes || {} }));
+              document.getElementById('fabJobNo').value = data.jobNo || '';
+              renderFabrication();
+              showWarnings(data.warnings);
+              fabSection.classList.remove('d-none');
+            } catch (err) { show('Error: ' + err.message, 'danger'); }
+          }
+
+          document.getElementById('fabBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('fabBtn');
+            btn.disabled = true; btn.textContent = 'Generating…';
+            fabList.innerHTML = ''; fabZipBtn.classList.add('d-none'); showWarnings([]);
+
+            const value = id => document.getElementById(id).value.trim();
+            const payload = {
+              jobId: jobId,
+              titleBlock: {
+                jobNo: value('fabJobNo'),
+                client: value('fabClient'),
+                drawnBy: value('fabDrawn'),
+                checkedBy: value('fabChecked'),
+                approvedBy: value('fabApproved')
+              },
+              parts: fabParts
+            };
+
+            const fd = new FormData();
+            fd.append('jobId', jobId);
+            fd.append('payload', JSON.stringify(payload));
+            fd.append('__RequestVerificationToken', token);
+
+            try {
+              const res = await fetch('/DxfProcessing/GenerateFabricationDrawings', { method: 'POST', body: fd });
+              const data = await res.json();
+              if (!res.ok || !data.success) { show(data.message || 'Generation failed.', 'danger'); return; }
+              data.files.forEach(f => {
+                const li = document.createElement('li');
+                li.className = 'list-group-item d-flex justify-content-between align-items-center';
+                const name = document.createElement('span');
+                name.textContent = f.name + ' (' + f.fileName + ')';
+                const a = document.createElement('a');
+                a.href = f.url; a.download = f.fileName; a.className = 'cc-btn cc-btn-ghost cc-btn-small';
+                a.textContent = 'Download';
+                li.append(name, a);
+                fabList.appendChild(li);
+              });
+              fabZipBtn.href = '/DxfProcessing/DownloadFabricationZip?jobId=' + data.jobId;
+              fabZipBtn.classList.remove('d-none');
+              showWarnings(data.warnings);
+              show('Fabrication drawings generated: ' + data.files.length, 'success');
+            } catch (err) { show('Error: ' + err.message, 'danger'); }
+            finally { btn.disabled = false; btn.textContent = 'Generate Fabrication Drawings'; }
           });
-          det.appendChild(ul);
-          li.appendChild(det);
-        }
-        list.appendChild(li);
-      });
-      zipBtn.href = '/DxfProcessing/DownloadAllZip?jobId=' + data.jobId;
-      summaryNote.textContent = 'Flagged entities: ' + data.totalFlagged + ' | Removed entities: ' + data.totalRemoved + ' | Unmatched dimensions: ' + data.unmatchedDimensions + ' | Components skipped by minimum size: ' + ((data.skippedSmall && data.skippedSmall.length) ? data.skippedSmall.join(', ') : 'none');
-      summaryNote.classList.remove('d-none');
-      if (data.skipped && data.skipped.length) {
-        skippedNote.textContent = 'No matching geometry in GA for: ' + data.skipped.join(', ');
-        skippedNote.classList.remove('d-none');
-      } else skippedNote.classList.add('d-none');
-      resSection.classList.remove('d-none');
-    } catch (err) { show('Error: ' + err.message, 'danger'); }
-    finally { btn.disabled = false; btn.textContent = 'Generate Manufacturing Drawings'; }
-  });
-})();
-</script>
+
+          form.addEventListener('submit', async e => {
+            e.preventDefault();
+            reviewSection.classList.add('d-none'); resSection.classList.add('d-none');
+            fabSection.classList.add('d-none'); fabList.innerHTML = ''; fabZipBtn.classList.add('d-none');
+            show('Uploading and extracting…', 'info');
+            try {
+              const res = await fetch('/DxfProcessing/UploadGaDxf', { method: 'POST', body: new FormData(form) });
+              const data = await res.json();
+              if (!res.ok || !data.success) { show(data.message || 'Upload failed.', 'danger'); return; }
+              jobId = data.jobId;
+              items = data.items;
+              show('Extraction complete: ' + data.layerCount + ' part(s) found (job #' + data.jobId + '). Review them below.', 'success');
+              renderReview();
+              reviewSection.classList.remove('d-none');
+              await loadFabrication();
+            } catch (err) { show('Error: ' + err.message, 'danger'); }
+          });
+
+          document.getElementById('generateBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('generateBtn');
+            btn.disabled = true; btn.textContent = 'Generating…';
+            const fd = new FormData();
+            fd.append('jobId', jobId);
+            fd.append('selections', JSON.stringify(items.map(i => ({ key: i.key, name: i.name, include: i.include, mergeInto: i.mergeInto }))));
+            fd.append('__RequestVerificationToken', token);
+            try {
+              const res = await fetch('/DxfProcessing/GenerateManufacturingDrawings', { method: 'POST', body: fd });
+              const data = await res.json();
+              if (!res.ok || !data.success) { show(data.message || 'Generation failed.', 'danger'); return; }
+              list.innerHTML = '';
+              data.files.forEach(f => {
+                const li = document.createElement('li');
+                li.className = 'list-group-item';
+                const row = document.createElement('div');
+                row.className = 'd-flex justify-content-between align-items-center';
+                const name = document.createElement('span');
+                name.textContent = f.part + ' (' + f.fileName + ', ' + f.entities + ' entities)';
+                const a = document.createElement('a');
+                a.href = f.url; a.download = f.fileName; a.className = 'cc-btn cc-btn-ghost cc-btn-small';
+                a.textContent = 'Download';
+                row.append(name, a);
+                li.appendChild(row);
+                const info = document.createElement('div');
+                info.className = 'small text-muted mt-1';
+                info.textContent = 'Source: ' + f.sourceEntities + ' | Flagged: ' + f.flagged + ' | Removed: ' + f.removed;
+                li.appendChild(info);
+                if (f.traces && f.traces.length) {
+                  const det = document.createElement('details');
+                  det.className = 'small mt-1';
+                  const sum = document.createElement('summary');
+                  sum.textContent = 'Entities needing review (' + f.traces.length + ')';
+                  det.appendChild(sum);
+                  const ul = document.createElement('ul');
+                  ul.className = 'mb-0';
+                  f.traces.forEach(t => {
+                    const tl = document.createElement('li');
+                    tl.textContent = t.handle + ' | ' + t.entityType + ' | ' + t.layer + ' | ' + t.status + ' | ' + t.reason;
+                    ul.appendChild(tl);
+                  });
+                  det.appendChild(ul);
+                  li.appendChild(det);
+                }
+                list.appendChild(li);
+              });
+              zipBtn.href = '/DxfProcessing/DownloadAllZip?jobId=' + data.jobId;
+              summaryNote.textContent = 'Flagged entities: ' + data.totalFlagged + ' | Removed entities: ' + data.totalRemoved + ' | Unmatched dimensions: ' + data.unmatchedDimensions + ' | Components skipped by minimum size: ' + ((data.skippedSmall && data.skippedSmall.length) ? data.skippedSmall.join(', ') : 'none');
+              summaryNote.classList.remove('d-none');
+              if (data.skipped && data.skipped.length) {
+                skippedNote.textContent = 'No matching geometry in GA for: ' + data.skipped.join(', ');
+                skippedNote.classList.remove('d-none');
+              } else skippedNote.classList.add('d-none');
+              resSection.classList.remove('d-none');
+            } catch (err) { show('Error: ' + err.message, 'danger'); }
+            finally { btn.disabled = false; btn.textContent = 'Generate Manufacturing Drawings'; }
+          });
+        })();
+    </script>
 }

@@ -16,7 +16,8 @@ public sealed class GaParameterReader
         ("IMPELLER", FabricationDrawingCodes.Impeller, "IMPELLER", false),
         ("DAMPER", FabricationDrawingCodes.InletDamper, "INLET DAMPER", true),
         ("FLEXIBLE", FabricationDrawingCodes.InletFlexible, "INLET FLEXIBLE BELLOW", true),
-        ("SILENCER", FabricationDrawingCodes.OutletSilencer, "OUTLET SILENCER", true)
+        ("SILENCER", FabricationDrawingCodes.OutletSilencer, "OUTLET SILENCER", true),
+        ("BLOWER DETAIL", FabricationDrawingCodes.BlowerDetails, "BLOWER DETAILS", false)
     };
 
     private static readonly Regex DrawingNoRegex =
