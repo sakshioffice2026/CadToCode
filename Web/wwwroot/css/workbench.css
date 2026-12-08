@@ -959,7 +959,8 @@ dialog.cc-modal {
 
 /* ---------- Manufacturing Drawings page ---------- */
 
-#reviewSection .table {
+#reviewSection .table,
+#fabSection .table {
     --bs-table-bg: transparent;
     --bs-table-color: var(--cc-ink);
     --bs-table-border-color: var(--cc-line);
@@ -983,7 +984,9 @@ dialog.cc-modal {
 }
 
 #reviewSection .form-control,
-#reviewSection .form-select {
+#reviewSection .form-select,
+#fabSection .form-control,
+#fabSection .form-select {
     background: var(--cc-surface-sunken);
     border: 1px solid var(--cc-line-strong);
     color: var(--cc-ink);

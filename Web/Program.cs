@@ -124,14 +124,9 @@ builder.Services.AddScoped<IDrawingProcessingService, DrawingProcessingService>(
 builder.Services.AddScoped<ICadLibraryService, CadLibraryService>();
 builder.Services.AddSingleton<GaParameterReader>();
 builder.Services.AddSingleton<IPartDrawingTemplate, InletFlexibleTemplate>();
-builder.Services.AddSingleton<IPartDrawingTemplate, InletFlexibleTemplate>();
-builder.Services.AddSingleton<IPartDrawingTemplate, InletDamperTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, InletDamperTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, OutletSilencerTemplate>();
-builder.Services.AddSingleton<IPartDrawingTemplate, OutletSilencerTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, HubTemplate>();
-builder.Services.AddSingleton<IPartDrawingTemplate, HubTemplate>();
-builder.Services.AddSingleton<IPartDrawingTemplate, ImpellerTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, ImpellerTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, BlowerDetailsTemplate>();
 builder.Services.AddScoped<FabricationDrawingService>();

@@ -52,7 +52,7 @@ public sealed class FabricationSheet
             ExtLineExtend = TextHeight * 0.6,
             TextOffset = TextHeight * 0.3,
             LengthPrecision = 1,
-            SuppressZeroLinearTrailing = true,
+            SuppressLinearTrailingZeros = true,
             DimLineColor = AciColor.Cyan,
             ExtLineColor = AciColor.Cyan,
             TextColor = AciColor.Cyan
