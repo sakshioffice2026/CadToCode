@@ -74,7 +74,7 @@ public sealed class FabricationDrawingService
             try
             {
                 var rules = await LoadRulesAsync(part.DrawingCode, cancellationToken).ConfigureAwait(false);
-                var titleBlock = TitleBlockFor(request.TitleBlock, part, template);
+                var titleBlock = TitleBlockFor(request.TitleBlock, part, template, request.Parts);
                 var document = template.Build(part, rules, titleBlock);
                 var fileName = Sanitize($"{titleBlock.DrawingNo}_{part.Name}") + ".dxf";
 
@@ -143,17 +143,35 @@ public sealed class FabricationDrawingService
     }
 
     private static FabricationTitleBlock TitleBlockFor(
-        FabricationTitleBlock source,
-        FabricationPartInput part,
-        IPartDrawingTemplate template)
+    FabricationTitleBlock source,
+    FabricationPartInput part,
+    IPartDrawingTemplate template,
+    IEnumerable<FabricationPartInput> allParts)
     {
         var drawingNo = part.DrawingNo;
 
         if (string.IsNullOrWhiteSpace(drawingNo))
         {
-            drawingNo = string.IsNullOrWhiteSpace(source.JobNo)
-                ? part.DrawingCode
-                : $"{source.JobNo}-{part.DrawingCode}";
+            var prefix = string.Empty;
+
+            foreach (var other in allParts)
+            {
+                var m = Regex.Match(
+                    other.DrawingNo ?? string.Empty,
+                    @"^(.+-)\d{2}$");
+
+                if (m.Success)
+                {
+                    prefix = m.Groups[1].Value;
+                    break;
+                }
+            }
+
+            drawingNo = !string.IsNullOrEmpty(prefix)
+                ? prefix + part.DrawingCode
+                : string.IsNullOrWhiteSpace(source.JobNo)
+                    ? part.DrawingCode
+                    : $"{source.JobNo}-{part.DrawingCode}";
         }
 
         return new FabricationTitleBlock

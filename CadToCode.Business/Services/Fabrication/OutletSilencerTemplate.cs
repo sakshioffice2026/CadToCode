@@ -19,7 +19,7 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
         FabricationRuleSet rules,
         FabricationTitleBlock titleBlock)
     {
-        v var d = Calculate(input, rules);
+        var d = Calculate(input, rules);
 
         var width = Math.Max(d.FlangeOuter * 9.0, d.ShellLength * 2.9);
         var sheet = new FabricationSheet(width);
@@ -107,7 +107,12 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
 
         sheet.Rectangle(cx - outer, top - d.FlangeThickness, d.FlangeOuter, d.FlangeThickness);
         sheet.Rectangle(cx - outer, bottom, d.FlangeOuter, d.FlangeThickness);
-
+        sheet.HatchRectangle(cx - outer, top - d.FlangeThickness, d.FlangeOuter, d.FlangeThickness);
+        sheet.HatchRectangle(cx - outer, bottom, d.FlangeOuter, d.FlangeThickness);
+        sheet.HatchRectangle(cx - shell, bottom + d.FlangeThickness, shell - bore,
+            d.Length - 2.0 * d.FlangeThickness, 45.0, th * 1.5);
+        sheet.HatchRectangle(cx + bore, bottom + d.FlangeThickness, shell - bore,
+            d.Length - 2.0 * d.FlangeThickness, 45.0, th * 1.5);
         foreach (var side in new[] { -1.0, 1.0 })
         {
             sheet.Line(cx + side * shell, bottom, cx + side * shell, top);
@@ -164,6 +169,18 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
         sheet.BoltCircle(cx, cy, d.Pcd, d.HoleDiameter, d.HoleCount);
         sheet.CenterMarks(cx, cy, outer);
         FlangeCallouts(sheet, cx, cy, outer + th * 3, d);
+
+        if (d.HoleCount > 0)
+        {
+            var holeAngle = 180.0 / d.HoleCount;
+            var holeRad = holeAngle * Math.PI / 180.0;
+            sheet.DiameterDimension(
+                cx + d.Pcd / 2.0 * Math.Cos(holeRad),
+                cy + d.Pcd / 2.0 * Math.Sin(holeRad),
+                d.HoleDiameter / 2.0,
+                holeAngle + 90.0,
+                $"{d.HoleCount} HOLES %%C{F(d.HoleDiameter)}");
+        }
     }
 
     private static void DrawPlateStrip(
@@ -222,6 +239,9 @@ public sealed class OutletSilencerTemplate : IPartDrawingTemplate
 
         sheet.HorizontalDimension(x, y, x + length, y, y - th * 3);
         sheet.VerticalDimension(x, y, x, y + height, x - th * 3);
+        sheet.DiameterDimension(holeX, y + height * 0.5, holeRadius, 0.0, $"%%C{F(d.PerforationDiameter)}");
+        sheet.VerticalDimension(holeX, y + height * 0.1, holeX, y + height * 0.5, x + length + th * 3);
+        sheet.HorizontalDimension(x, y + height * 0.9, holeX, y + height * 0.9, y + height + th * 4);
     }
 
     private static void DrawCone(

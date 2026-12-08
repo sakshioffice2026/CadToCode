@@ -95,6 +95,8 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
 
         sheet.Rectangle(cx - outer, top - d.FlangeThickness, d.FlangeOuter, d.FlangeThickness);
         sheet.Rectangle(cx - outer, bottom, d.FlangeOuter, d.FlangeThickness);
+        sheet.HatchRectangle(cx - outer, top - d.FlangeThickness, d.FlangeOuter, d.FlangeThickness);
+        sheet.HatchRectangle(cx - outer, bottom, d.FlangeOuter, d.FlangeThickness);
         sheet.Line(cx - shell, bottom, cx - shell, top);
         sheet.Line(cx + shell, bottom, cx + shell, top);
         sheet.HiddenLine(cx - inner, bottom, cx - inner, top);
@@ -156,6 +158,18 @@ public sealed class InletDamperTemplate : IPartDrawingTemplate
         sheet.DiameterCallout(cx, cy, d.FlapDiameter, 160, reach);
         sheet.VerticalDimension(cx - barHalf, cy - d.BarLength / 2.0, cx - barHalf, cy + d.BarLength / 2.0, cx - outer - th * 6);
         sheet.VerticalDimension(pipeX + d.PipeDiameter, bracketTop + d.HandleThickness, pipeX + d.PipeDiameter, bracketTop + d.HandleThickness + d.PipeLength, pipeX + d.PipeDiameter + th * 3);
+        if (d.HoleCount > 0)
+        {
+            var holeAngle = 180.0 / d.HoleCount;
+            var holeRad = holeAngle * Math.PI / 180.0;
+            sheet.DiameterDimension(
+                cx + d.Pcd / 2.0 * Math.Cos(holeRad),
+                cy + d.Pcd / 2.0 * Math.Sin(holeRad),
+                d.HoleDiameter / 2.0,
+                holeAngle + 90.0,
+                $"{d.HoleCount} HOLES %%C{F(d.HoleDiameter)}");
+        }
+        sheet.DiameterDimension(cx, cy, d.FlapDiameter / 2.0, 200.0);
         sheet.ViewLabel("FRONT VIEW", cx, cy - outer - th * 5);
     }
 

@@ -134,6 +134,8 @@ public sealed class HubTemplate : IPartDrawingTemplate
         sheet.Circle(cx + d.TapPcd / 2.0, cy, d.TapSize / 2.0);
         sheet.CenterMarks(cx, cy, plate);
 
+        sheet.DiameterDimension(cx - d.TapPcd / 2.0, cy, d.TapSize / 2.0, 135, $"2 NOS. M{F(d.TapSize)}");
+        sheet.DiameterDimension(cx, cy, d.BoreDiameter / 2.0, 20, $"%%C<> {d.BoreTolerance}");
         sheet.HorizontalDimension(cx - keyHalf, cy + keyTop, cx + keyHalf, cy + keyTop, cy + plate + th * 3,
             $"<> {d.KeyTolerance}");
         sheet.VerticalDimension(cx, cy - bore, cx, cy + keyTop, cx + plate + th * 3,
@@ -206,24 +208,24 @@ public sealed class HubTemplate : IPartDrawingTemplate
                 sheet.Text(rows[r][c], x + width / 2.0, bottom + rowHeight / 2.0, 0.9, TextAlignment.MiddleCenter);
                 x += width;
             }
+
+            var totalFinish = plateFinish + bossFinish;
+            var totalRaw = plateRaw + bossRaw;
+            sheet.Text(
+                $"TOTAL RM WT. = {totalRaw:0.00} KG   TOTAL FINISH WT. = {totalFinish:0.00} KG",
+                table.X,
+                table.Top + sheet.TextHeight * 1.5,
+                0.9);
         }
     }
-
+    
     // ---------------------------------------------------------------- helpers
 
     private static void Hatch(FabricationSheet sheet, double x0, double y0, double x1, double y1)
     {
         if (x1 <= x0 || y1 <= y0) return;
 
-        var spacing = sheet.TextHeight * 0.9;
-
-        for (var c = y0 - x1 + spacing; c < y1 - x0; c += spacing)
-        {
-            var start = Math.Max(x0, y0 - c);
-            var end = Math.Min(x1, y1 - c);
-
-            if (end > start) sheet.Line(start, start + c, end, end + c);
-        }
+        sheet.HatchRectangle(x0, y0, x1 - x0, y1 - y0, 45.0, sheet.TextHeight * 0.9);
     }
 
     private static string F(double value) => FabricationSheet.Format(value);

@@ -186,6 +186,18 @@ public sealed class FabricationSheet
 
         Add(new Hatch(pattern, new List<HatchBoundaryPath> { outer, inner }, false), _hatch);
     }
+
+    public void HatchPolygon(IList<Vector2> corners, double angle = 45.0, double scale = 0.0)
+    {
+        if (corners.Count < 3) return;
+
+        HatchBoundaryPath path = new(new List<EntityObject> { new Polyline2D(corners.ToList(), true) });
+        HatchPattern pattern = HatchPattern.Line;
+        pattern.Angle = angle;
+        pattern.Scale = scale > 0 ? scale : TextHeight * 0.6;
+
+        Add(new Hatch(pattern, new List<HatchBoundaryPath> { path }, false), _hatch);
+    }
     // ------------------------------------------------------------- dimensions
 
     public void HorizontalDimension(double x1, double y1, double x2, double y2, double lineY, string? userText = null)
@@ -226,6 +238,17 @@ public sealed class FabricationSheet
             direction > 0 ? TextAlignment.BaselineLeft : TextAlignment.BaselineRight);
     }
 
+    public void DiameterDimension(double cx, double cy, double radius, double angleDegrees, string? userText = null)
+    {
+        var dimension = new DiametricDimension(new Circle(new Vector2(cx, cy), radius), angleDegrees, _dimStyle);
+        AddDimension(dimension, userText);
+    }
+
+    public void RadiusDimension(double cx, double cy, double radius, double angleDegrees, string? userText = null)
+    {
+        var dimension = new RadialDimension(new Circle(new Vector2(cx, cy), radius), angleDegrees, _dimStyle);
+        AddDimension(dimension, userText);
+    }
     public static string Format(double value) => Math.Round(value, 1).ToString("0.#", CultureInfo.InvariantCulture);
 
     // ------------------------------------------------------------------ cells

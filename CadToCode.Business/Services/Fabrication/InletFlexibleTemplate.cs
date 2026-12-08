@@ -78,7 +78,8 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
 
         sheet.Rectangle(cx - outer, top - d.FlangeThickness, d.FlangeOuter, d.FlangeThickness);
         sheet.Rectangle(cx - outer, bottom, d.FlangeOuter, d.FlangeThickness);
-
+        sheet.HatchRectangle(cx - outer, top - d.FlangeThickness, d.FlangeOuter, d.FlangeThickness);
+        sheet.HatchRectangle(cx - outer, bottom, d.FlangeOuter, d.FlangeThickness);
         var chordHalf = halfLength - d.FlangeThickness;
         var sag = Math.Min(chordHalf * 0.6, inner * 0.35);
         var radius = (chordHalf * chordHalf + sag * sag) / (2.0 * sag);
@@ -120,6 +121,16 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
         sheet.BoltCircle(cx, cy, d.Pcd, d.HoleDiameter, d.HoleCount);
         sheet.CenterMarks(cx, cy, outer);
 
+        if (d.HoleCount > 0)
+        {
+            var frontAngle = 180.0 / d.HoleCount;
+            var frontRad = frontAngle * Math.PI / 180.0;
+            sheet.DiameterDimension(
+                cx + d.Pcd / 2.0 * Math.Cos(frontRad),
+                cy + d.Pcd / 2.0 * Math.Sin(frontRad),
+                d.HoleDiameter / 2.0,
+                frontAngle + 90.0);
+        }
         DrawFlangeCallouts(sheet, cx, cy, reach, d);
         sheet.DiameterCallout(cx, cy, d.InsideDiameter, 135, reach);
         sheet.ViewLabel("FRONT VIEW", cx, cy - outer - th * 5);
@@ -195,6 +206,23 @@ public sealed class InletFlexibleTemplate : IPartDrawingTemplate
                 d.HoleDiameter / 2.0);
         }
 
+        var bestDegrees = double.NaN;
+        for (var i = 0; i < d.HoleCount; i++)
+        {
+            var deg = step / 2.0 + i * step;
+            if (deg <= 46 || deg >= 134) continue;
+            if (double.IsNaN(bestDegrees) || Math.Abs(deg - 90.0) < Math.Abs(bestDegrees - 90.0)) bestDegrees = deg;
+        }
+
+        if (!double.IsNaN(bestDegrees))
+        {
+            var rad = bestDegrees * Math.PI / 180.0;
+            sheet.DiameterDimension(
+                cx + d.Pcd / 2.0 * Math.Cos(rad),
+                cy + d.Pcd / 2.0 * Math.Sin(rad),
+                d.HoleDiameter / 2.0,
+                bestDegrees + 90.0);
+        }
         sheet.HorizontalDimension(
             cx - inner * cos, cy + inner * cos,
             cx + inner * cos, cy + inner * cos,

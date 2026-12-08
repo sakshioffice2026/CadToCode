@@ -27,8 +27,11 @@ public sealed class GaParameterReader
     private static readonly Regex DrawingNoRegex =
         new(@"DRG\.?\s*NO\.?\s*:?\s*([A-Za-z0-9\-\.]+)", RegexOptions.IgnoreCase);
 
+    private static readonly Regex JobWithPartRegex =
+    new(@"(?<![A-Za-z0-9])(J\d{4,6})-\d{2}(?![0-9])", RegexOptions.IgnoreCase);
+
     private static readonly Regex JobNoRegex =
-        new(@"(?<![A-Za-z0-9])J\d{4,6}(?![0-9])", RegexOptions.IgnoreCase);
+        new(@"(?<![A-Za-z0-9])J\d{4,6}(?![0-9A-Za-z])", RegexOptions.IgnoreCase);
 
     private static readonly Regex InsideSizeRegex =
         new(@"I/S\s*(?<flange>FLANGE)?\s*(?:%%C|Ø|∅)?\s*(?<val><>|\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
@@ -60,10 +63,21 @@ public sealed class GaParameterReader
 
         foreach (var label in labels)
         {
-            var job = JobNoRegex.Match(label.Text);
+            var job = JobWithPartRegex.Match(label.Text);
             if (!job.Success) continue;
-            result.JobNo = job.Value.ToUpperInvariant();
+            result.JobNo = job.Groups[1].Value.ToUpperInvariant();
             break;
+        }
+
+        if (result.JobNo.Length == 0)
+        {
+            foreach (var label in labels)
+            {
+                var job = JobNoRegex.Match(label.Text);
+                if (!job.Success) continue;
+                result.JobNo = job.Value.ToUpperInvariant();
+                break;
+            }
         }
 
         if (result.JobNo.Length == 0 && !string.IsNullOrWhiteSpace(sourceName))

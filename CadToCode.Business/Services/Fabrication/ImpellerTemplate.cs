@@ -75,6 +75,14 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
             sheet.Line(tipX + d.ShroudThickness, tipY, eyeX + d.ShroudThickness, eyeY);
             sheet.Line(tipX, tipY, tipX + d.ShroudThickness, tipY);
             sheet.Rectangle(eyeX, side > 0 ? eyeY : eyeY - d.RingThickness, d.RingWidth, d.RingThickness);
+            sheet.HatchRectangle(eyeX, side > 0 ? eyeY : eyeY - d.RingThickness, d.RingWidth, d.RingThickness);
+            sheet.HatchPolygon(new List<Vector2>
+            {
+                new(tipX, tipY),
+                new(tipX + d.ShroudThickness, tipY),
+                new(eyeX + d.ShroudThickness, eyeY),
+                new(eyeX, eyeY)
+            });
         }
 
         var hub = d.WasherOuter / 2.0;
@@ -139,6 +147,13 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
         sheet.Note(cx, cy + d.HubPcd / 2.0, cx - outer, cy + outer + th * 2,
             $"{d.HubHoleCount} HOLES %%C{F(d.HubHoleDiameter)} ON PCD %%C{F(d.HubPcd)}");
         sheet.DiameterCallout(cx, cy, d.HubPcd, 315, outer + th);
+        var holeAngle = 180.0 / d.HubHoleCount;
+        var holeRad = holeAngle * Math.PI / 180.0;
+        sheet.DiameterDimension(
+            cx + d.HubPcd / 2.0 * Math.Cos(holeRad),
+            cy + d.HubPcd / 2.0 * Math.Sin(holeRad),
+            d.HubHoleDiameter / 2.0,
+            holeAngle + 90.0); sheet.DiameterDimension(cx, cy + d.HubPcd / 2.0, d.HubHoleDiameter / 2.0, 70);
     }
 
     private static void DrawShroud(FabricationSheet sheet, SheetRect cell, ImpellerData d)
@@ -228,7 +243,7 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
         sheet.Circle(cx - half, cy, d.WasherHole / 2.0);
         sheet.Circle(cx + half, cy, d.WasherHole / 2.0);
         sheet.CenterMarks(cx, cy, outer);
-
+        sheet.DiameterDimension(cx + half, cy, d.WasherHole / 2.0, 45);
         sheet.HorizontalDimension(cx - half, cy, cx + half, cy, cy + outer + th * 3);
         sheet.DiameterCallout(cx, cy, d.WasherOuter, 40, outer + th * 3);
         sheet.DiameterCallout(cx, cy, d.WasherBore, -50, outer + th * 3);
@@ -255,7 +270,7 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
         sheet.Rectangle(x, y, d.StripLength, d.StripWidth);
         sheet.Circle(left, middle, d.WasherHole / 2.0);
         sheet.Circle(right, middle, d.WasherHole / 2.0);
-
+        sheet.DiameterDimension(left, middle, d.WasherHole / 2.0, 135, $"2 HOLES %%C{F(d.WasherHole)}");
         sheet.HorizontalDimension(left, middle, right, middle, y + d.StripWidth + th * 3);
         sheet.HorizontalDimension(x, y, x + d.StripLength, y, y - th * 3);
         sheet.VerticalDimension(x + d.StripLength, y, x + d.StripLength, y + d.StripWidth, x + d.StripLength + th * 3);

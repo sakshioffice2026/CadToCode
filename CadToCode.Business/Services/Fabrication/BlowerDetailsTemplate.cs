@@ -261,6 +261,16 @@ public sealed class BlowerDetailsTemplate : IPartDrawingTemplate
             sheet.DiameterCallout(cx, cy, outer, 45, reach);
             sheet.DiameterCallout(cx, cy, pcd, 15, reach);
             sheet.DiameterCallout(cx, cy, inner, -30, reach);
+            if (holes > 0)
+            {
+                var holeAngle = 180.0 / holes;
+                var holeRad = holeAngle * Math.PI / 180.0;
+                sheet.DiameterDimension(
+                    cx + pcd / 2.0 * Math.Cos(holeRad),
+                    cy + pcd / 2.0 * Math.Sin(holeRad),
+                    hole / 2.0,
+                    holeAngle + 90.0);
+            }
             sheet.Text($"{holes} HOLES %%C{F(hole)}", cx, cell.Y + th);
         });
     }
