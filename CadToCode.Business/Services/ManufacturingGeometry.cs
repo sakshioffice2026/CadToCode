@@ -97,6 +97,12 @@ public static class ManufacturingGeometry
                 }
 
             case Polyline2D p2:
+                if (p2.Vertexes.Any(v => Math.Abs(v.Bulge) > 1e-12))
+                {
+                    foreach (var piece in p2.Explode()) b.Add(BoxOf(piece));
+                    break;
+                }
+
                 foreach (var v in p2.Vertexes)
                 {
                     AddOcs(ref b, v.Position.X, v.Position.Y, p2.Elevation, p2.Normal);
@@ -126,6 +132,26 @@ public static class ManufacturingGeometry
             case netDxf.Entities.Point pt:
                 b.Add(pt.Position.X, pt.Position.Y);
                 break;
+
+            case Spline sp:
+                foreach (var v in sp.PolygonalVertexes(32)) b.Add(v.X, v.Y);
+                break;
+
+            case Hatch h:
+                foreach (var path in h.BoundaryPaths)
+                {
+                    foreach (var edge in path.Edges)
+                    {
+                        var ent = edge.ConvertTo();
+                        if (ent != null) b.Add(BoxOf(ent));
+                    }
+                }
+
+                break;
+
+            case Leader ld:
+                foreach (var v in ld.Vertexes) b.Add(v.X, v.Y);
+                break;
         }
 
         return b;
@@ -138,20 +164,18 @@ public static class ManufacturingGeometry
 
         while (end <= start) end += 360.0;
 
-        void P(double deg)
-        {
-            var rad = deg * Math.PI / 180.0;
-            AddOcs(ref b, a.Center.X + a.Radius * Math.Cos(rad), a.Center.Y + a.Radius * Math.Sin(rad), a.Center.Z, a.Normal);
-        }
-
-        P(start);
-        P(end);
-
+        var angles = new List<double> { start, end };
         var first = Math.Ceiling(start / 90.0) * 90.0;
 
         for (var q = first; q < end; q += 90.0)
         {
-            P(q);
+            angles.Add(q);
+        }
+
+        foreach (var deg in angles)
+        {
+            var rad = deg * Math.PI / 180.0;
+            AddOcs(ref b, a.Center.X + a.Radius * Math.Cos(rad), a.Center.Y + a.Radius * Math.Sin(rad), a.Center.Z, a.Normal);
         }
     }
 
@@ -168,7 +192,7 @@ public static class ManufacturingGeometry
     }
 
     public static bool Inside(GeoBounds b, GeoBounds w) =>
-        b.Valid && b.MinX >= w.MinX && b.MaxX <= w.MaxX && b.MinY >= w.MinY && b.MaxY <= w.MaxY;
+        b.Valid && b.MinX >= w.MinX - 1e-6 && b.MaxX <= w.MaxX + 1e-6 && b.MinY >= w.MinY - 1e-6 && b.MaxY <= w.MaxY + 1e-6;
 
     public static bool ClipLine(Line l, GeoBounds w, out EntityObject clipped)
     {
@@ -178,7 +202,7 @@ public static class ManufacturingGeometry
 
         bool Clip(double p, double q)
         {
-            if (p == 0) return q >= 0;
+            if (Math.Abs(p) < 1e-12) return q >= -1e-6;
             var r = q / p;
 
             if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }

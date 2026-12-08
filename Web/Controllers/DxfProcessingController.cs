@@ -349,6 +349,7 @@ public class DxfProcessingController : Controller
         public List<EntityObject> Notes = new();
         public List<string> SkippedSmall = new();
         public List<EntityObject> AllGeometry = new();
+        public List<EntityObject> IgnoredGeometry = new();
         public List<Callout> Callouts = new();
     }
 
@@ -370,12 +371,12 @@ public class DxfProcessingController : Controller
     private static bool IsSupported(EntityObject e) =>
     e is Line || e is Polyline2D || e is Polyline3D || e is Circle || e is Arc ||
     e is Ellipse || e is Spline || e is Text || e is MText || e is netDxf.Entities.Point ||
-    e is Hatch || e is Solid;
+    e is Hatch || e is Solid || e is Leader;
     private static void Flatten(EntityObject e, List<EntityObject> output, int depth)
     {
         if (e is Insert ins)
         {
-            if (depth > 10) return;
+            if (depth > 32) return;
             List<EntityObject> sub;
             try { sub = ins.Explode(); } catch { return; }
             foreach (var s in sub)
@@ -415,9 +416,13 @@ public class DxfProcessingController : Controller
         {
             var layer = e.Layer.Name;
             if (e is Dimension d) { a.Dimensions.Add(d); continue; }
-            if ((e is Text || e is MText) && dimLayers.Contains(layer)) { a.Notes.Add(e); continue; }
+            if ((e is Text || e is MText || e is Leader) && dimLayers.Contains(layer)) { a.Notes.Add(e); continue; }
             if (!IsSupported(e)) continue;
-            if (ignore.Contains(layer) || ignoreRx.Any(r => r.IsMatch(layer))) continue;
+            if (ignore.Contains(layer) || ignoreRx.Any(r => r.IsMatch(layer)))
+            {
+                if (!(e is Text || e is MText)) a.IgnoredGeometry.Add(e);
+                continue;
+            }
             a.AllGeometry.Add(e);
 
             string name;
@@ -547,7 +552,7 @@ public class DxfProcessingController : Controller
     {
         var list = new List<EntityObject>();
         var span = Math.Max(win.MaxX - win.MinX, win.MaxY - win.MinY);
-        foreach (var e in a.AllGeometry)
+        foreach (var e in a.AllGeometry.Concat(a.IgnoredGeometry))
         {
             if (e is Line l)
             {

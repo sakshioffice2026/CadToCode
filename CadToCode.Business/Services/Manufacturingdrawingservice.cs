@@ -1091,6 +1091,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         public List<EntityObject> Notes = new();
         public List<string> SkippedSmall = new();
         public List<EntityObject> AllGeometry = new();
+        public List<EntityObject> IgnoredGeometry = new();
         public List<Callout> Callouts = new();
     }
 
@@ -1123,13 +1124,13 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
     private static bool IsSupported(EntityObject e) =>
         e is Line || e is Polyline2D || e is Polyline3D || e is Circle || e is Arc ||
         e is Ellipse || e is Spline || e is Text || e is MText || e is netDxf.Entities.Point ||
-        e is Hatch || e is netDxf.Entities.Solid;
+        e is Hatch || e is netDxf.Entities.Solid || e is Leader;
 
     private static void Flatten(EntityObject e, List<EntityObject> output, int depth)
     {
         if (e is Insert ins)
         {
-            if (depth > 10) return;
+            if (depth > 32) return;
             List<EntityObject> sub;
             try { sub = ins.Explode(); } catch { return; }
 
@@ -1240,14 +1241,18 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
                 continue;
             }
 
-            if ((e is Text || e is MText) && dimLayers.Contains(layer))
+            if ((e is Text || e is MText || e is Leader) && dimLayers.Contains(layer))
             {
                 a.Notes.Add(e);
                 continue;
             }
 
             if (!IsSupported(e)) continue;
-            if (ignore.Contains(layer) || ignoreRx.Any(r => r.IsMatch(layer))) continue;
+            if (ignore.Contains(layer) || ignoreRx.Any(r => r.IsMatch(layer)))
+            {
+                if (!(e is Text || e is MText)) a.IgnoredGeometry.Add(e);
+                continue;
+            }
 
             a.AllGeometry.Add(e);
 
@@ -1542,7 +1547,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         var list = new List<EntityObject>();
         var span = Math.Max(win.MaxX - win.MinX, win.MaxY - win.MinY);
 
-        foreach (var e in a.AllGeometry)
+        foreach (var e in a.AllGeometry.Concat(a.IgnoredGeometry))
         {
             if (e is Line l)
             {

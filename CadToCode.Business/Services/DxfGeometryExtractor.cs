@@ -11,7 +11,7 @@ namespace CadToCode.Business.Services;
 
 public class DxfGeometryExtractor : IGeometryExtractor
 {
-    private const int MaxBlockDepth = 8;
+    private const int MaxBlockDepth = 32;
     private const int MaxPrimitives = 1_000_000;
     private const int MaxInsertInstances = 2_000;
     private const double ArcStepDegrees = 1.0;
