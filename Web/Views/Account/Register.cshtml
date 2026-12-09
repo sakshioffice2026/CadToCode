@@ -1,0 +1,70 @@
+﻿@model Web.Models.RegisterViewModel
+
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Create account";
+}
+
+<section class="cc-panel cc-auth-panel">
+    <div class="cc-panel-header">
+        <p class="cc-auth-eyebrow">GET STARTED</p>
+        <h1>Create your account</h1>
+        <p class="cc-auth-subtitle">
+            Set up your account to start using CadToCode.
+        </p>
+    </div>
+
+    <div class="cc-panel-body">
+        <form asp-controller="Account" asp-action="Register" method="post">
+            <div asp-validation-summary="ModelOnly"
+                 class="cc-alert cc-alert-danger"
+                 role="alert"></div>
+
+            <div class="mb-3">
+                <label asp-for="UserName" class="form-label"></label>
+                <input asp-for="UserName"
+                       class="form-control"
+                       autocomplete="name"
+                       placeholder="Your name" />
+                <span asp-validation-for="UserName" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email"
+                       class="form-control"
+                       type="email"
+                       autocomplete="email"
+                       placeholder="you@example.com" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Password" class="form-label"></label>
+                <input asp-for="Password"
+                       class="form-control"
+                       autocomplete="new-password"
+                       placeholder="At least 8 characters" />
+                <span asp-validation-for="Password" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="ConfirmPassword" class="form-label"></label>
+                <input asp-for="ConfirmPassword"
+                       class="form-control"
+                       autocomplete="new-password"
+                       placeholder="Enter your password again" />
+                <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+            </div>
+
+            <button type="submit" class="cc-btn cc-btn-primary cc-auth-submit">
+                Create account
+            </button>
+        </form>
+
+        <p class="cc-auth-switch">
+            Already have an account?
+            <a asp-controller="Account" asp-action="Login">Sign in</a>
+        </p>
+    </div>
+</section>

@@ -1,0 +1,61 @@
+﻿@model Web.Models.LoginViewModel
+
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Sign in";
+}
+
+<section class="cc-panel cc-auth-panel">
+    <div class="cc-panel-header">
+        <p class="cc-auth-eyebrow">WELCOME BACK</p>
+        <h1>Sign in to CadToCode</h1>
+        <p class="cc-auth-subtitle">
+            Continue working on your drawings and projects.
+        </p>
+    </div>
+
+    <div class="cc-panel-body">
+        <form asp-controller="Account" asp-action="Login" method="post">
+            <input asp-for="ReturnUrl" type="hidden" />
+
+            <div asp-validation-summary="ModelOnly"
+                 class="cc-alert cc-alert-danger"
+                 role="alert"></div>
+
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email"
+                       class="form-control"
+                       type="email"
+                       autocomplete="email"
+                       placeholder="you@example.com" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Password" class="form-label"></label>
+                <input asp-for="Password"
+                       class="form-control"
+                       autocomplete="current-password"
+                       placeholder="Enter your password" />
+                <span asp-validation-for="Password" class="text-danger"></span>
+            </div>
+
+            <div class="cc-auth-options">
+                <label class="cc-auth-check">
+                    <input asp-for="RememberMe" />
+                    <span>Remember me</span>
+                </label>
+            </div>
+
+            <button type="submit" class="cc-btn cc-btn-primary cc-auth-submit">
+                Sign in
+            </button>
+        </form>
+
+        <p class="cc-auth-switch">
+            Don't have an account?
+            <a asp-controller="Account" asp-action="Register">Create one</a>
+        </p>
+    </div>
+</section>

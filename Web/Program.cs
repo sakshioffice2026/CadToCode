@@ -1,4 +1,5 @@
 using CadToCode.Business.Interfaces;
+
 using CadToCode.Business.Sandbox;
 using CadToCode.Business.Services;
 using CadToCode.Business.Services.Fabrication;
@@ -7,6 +8,7 @@ using CadToCode.Core.Calculators;
 using CadToCode.Core.Rules;
 using CadToCode.Core.Services;
 using CadToCode.Database;
+using CadToCode.Database.Entities;
 using CadToCode.LLM.Interfaces;
 using CadToCode.LLM.Memory;
 using CadToCode.LLM.Services;
@@ -14,12 +16,32 @@ using CadToCode.Models.Dtos;
 using CadToCode.Models.Options;
 using CadToCode.Repositories.Interfaces;
 using CadToCode.Repositories.Repository;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.LogoutPath = "/Account/Logout";
+        options.AccessDeniedPath = "/Account/Login";
 
+        options.Cookie.Name = "CadToCode.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+    });
+
+builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
@@ -161,6 +183,8 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllerRoute(

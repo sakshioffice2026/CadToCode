@@ -1,0 +1,149 @@
+﻿.cc-auth-page {
+    min-height: 100vh;
+    background: var(--cc-bg);
+}
+
+.cc-auth-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 20px;
+}
+
+.cc-auth-brand {
+    margin-bottom: 24px;
+    text-decoration: none;
+}
+
+.cc-auth-panel {
+    width: 100%;
+    max-width: 460px;
+    overflow: hidden;
+}
+
+    .cc-auth-panel .cc-panel-header {
+        padding: 28px 30px 20px;
+    }
+
+        .cc-auth-panel .cc-panel-header h1 {
+            margin: 0;
+            color: var(--cc-ink);
+            font-size: 1.65rem;
+            font-weight: 700;
+        }
+
+.cc-auth-eyebrow {
+    margin: 0 0 8px;
+    color: var(--cc-accent-deep);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+
+.cc-auth-subtitle {
+    margin: 8px 0 0;
+    color: #68777e;
+    font-size: 0.92rem;
+}
+
+.cc-auth-panel .cc-panel-body {
+    padding: 24px 30px 28px;
+}
+
+.cc-auth-panel .form-label {
+    color: var(--cc-ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.cc-auth-panel .form-control {
+    min-height: 46px;
+    border: 1px solid #d5e0e5;
+    border-radius: 8px;
+    background: var(--cc-surface-raised);
+    color: var(--cc-ink);
+}
+
+    .cc-auth-panel .form-control:focus {
+        border-color: var(--cc-accent);
+        box-shadow: 0 0 0 3px rgb(231 111 81 / 14%);
+    }
+
+.cc-auth-options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 8px 0 22px;
+    font-size: 0.88rem;
+}
+
+.cc-auth-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--cc-ink);
+}
+
+    .cc-auth-check input {
+        accent-color: var(--cc-accent);
+    }
+
+.cc-auth-submit {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+}
+
+.cc-auth-switch {
+    margin: 22px 0 0;
+    color: #68777e;
+    text-align: center;
+    font-size: 0.9rem;
+}
+
+    .cc-auth-switch a {
+        color: var(--cc-accent-deep);
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+        .cc-auth-switch a:hover {
+            text-decoration: underline;
+        }
+
+.cc-auth-panel .text-danger {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.8rem;
+}
+
+.cc-auth-panel .validation-summary-errors {
+    margin-bottom: 16px;
+}
+
+    .cc-auth-panel .validation-summary-errors ul {
+        margin: 0;
+        padding-left: 18px;
+    }
+
+.cc-auth-footer {
+    margin: 20px 0 0;
+    color: #68777e;
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+@media (max-width: 520px) {
+    .cc-auth-shell {
+        justify-content: flex-start;
+        padding: 32px 14px;
+    }
+
+    .cc-auth-panel .cc-panel-header,
+    .cc-auth-panel .cc-panel-body {
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+}
