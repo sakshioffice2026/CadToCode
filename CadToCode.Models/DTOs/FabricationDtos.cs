@@ -18,6 +18,8 @@ public static class FabricationSizeKeys
     public const string FlangeOuter = "flange_od";
     public const string FlangeHoleDia = "flange_hole_dia";
     public const string FlangeHoleCount = "flange_hole_count";
+    public const string ImpellerOuterDiameter = "impeller_od";
+    public const string HubBore = "hub_bore";
 }
 
 public sealed class FabricationTitleBlock

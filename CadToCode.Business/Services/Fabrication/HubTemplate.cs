@@ -11,14 +11,17 @@ public sealed class HubTemplate : IPartDrawingTemplate
 
     public string Title => "HUB";
 
-    public IReadOnlyList<string> RequiredSizeKeys => Array.Empty<string>();
+    public IReadOnlyList<string> RequiredSizeKeys => new[] { FabricationSizeKeys.ImpellerOuterDiameter, FabricationSizeKeys.HubBore };
 
     public DxfDocument Build(
         FabricationPartInput input,
         FabricationRuleSet rules,
         FabricationTitleBlock titleBlock)
     {
-        var d = Calculate(rules);
+        var d = Calculate(
+            rules,
+            input.Size(FabricationSizeKeys.ImpellerOuterDiameter),
+            input.Size(FabricationSizeKeys.HubBore));
 
         var sheet = new FabricationSheet(Math.Max(d.PlateDiameter * 5.0, d.BossLength * 8.0));
         sheet.DrawFrame(titleBlock);
@@ -218,7 +221,7 @@ public sealed class HubTemplate : IPartDrawingTemplate
                 0.9);
         }
     }
-    
+
     // ---------------------------------------------------------------- helpers
 
     private static void Hatch(FabricationSheet sheet, double x0, double y0, double x1, double y1)
@@ -232,34 +235,36 @@ public sealed class HubTemplate : IPartDrawingTemplate
 
     private static double Disc(double diameter) => Math.PI / 4.0 * diameter * diameter;
 
-    private static HubData Calculate(FabricationRuleSet r)
+    private static HubData Calculate(FabricationRuleSet r, double impellerOd, double bore)
     {
+        var k = impellerOd / r.Number("ref_impeller_od");
+
         var data = new HubData
         {
             Material = r.Text("material"),
             Density = r.Number("density"),
-            BossDiameter = r.Number("boss_dia"),
-            BossLength = r.Number("boss_length"),
-            PlateDiameter = r.Number("plate_dia"),
+            BossDiameter = r.Number("boss_dia") * k,
+            BossLength = r.Number("boss_length") * k,
+            PlateDiameter = r.Number("plate_dia") * k,
             PlateThickness = r.Number("plate_thickness"),
-            PlateOffset = r.Number("plate_offset"),
-            SpigotDiameter = r.Number("spigot_dia"),
+            PlateOffset = r.Number("plate_offset") * k,
+            SpigotDiameter = r.Number("spigot_dia") * k,
             SpigotLength = r.Number("spigot_length"),
-            BoreDiameter = r.Number("bore_dia"),
+            BoreDiameter = bore,
             KeyWidth = r.Number("key_width"),
-            KeyDepthDiameter = r.Number("key_depth_dia"),
-            Pcd = r.Number("pcd"),
+            KeyDepthDiameter = bore + (r.Number("key_depth_dia") - r.Number("bore_dia")),
+            Pcd = r.Number("pcd") * k,
             HoleDiameter = r.Number("hole_dia"),
             HoleCount = r.Count("hole_count"),
-            TapPcd = r.Number("tap_pcd"),
+            TapPcd = r.Number("tap_pcd") * k,
             TapDrill = r.Number("tap_drill_dia"),
             TapSize = r.Number("tap_size"),
             DrillDepth = r.Number("drill_depth"),
             TapDepth = r.Number("tap_depth"),
             WeldSize = r.Number("weld_size"),
-            RawBossDiameter = r.Number("rm_boss_dia"),
-            RawBossLength = r.Number("rm_boss_length"),
-            RawPlateDiameter = r.Number("rm_plate_dia"),
+            RawBossDiameter = r.Number("rm_boss_dia") * k,
+            RawBossLength = r.Number("rm_boss_length") * k,
+            RawPlateDiameter = r.Number("rm_plate_dia") * k,
             RawPlateThickness = r.Number("rm_plate_thickness"),
             BoreTolerance = r.Text("tol_bore"),
             SpigotTolerance = r.Text("tol_spigot"),

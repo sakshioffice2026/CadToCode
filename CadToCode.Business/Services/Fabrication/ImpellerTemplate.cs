@@ -10,14 +10,14 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
 
     public string Title => "IMPELLER";
 
-    public IReadOnlyList<string> RequiredSizeKeys => Array.Empty<string>();
+    public IReadOnlyList<string> RequiredSizeKeys => new[] { FabricationSizeKeys.ImpellerOuterDiameter };
 
     public DxfDocument Build(
         FabricationPartInput input,
         FabricationRuleSet rules,
         FabricationTitleBlock titleBlock)
     {
-        var d = Calculate(rules);
+        var d = Calculate(rules, input.Size(FabricationSizeKeys.ImpellerOuterDiameter));
 
         var sheet = new FabricationSheet(d.OuterDiameter * 5.2);
         sheet.DrawFrame(titleBlock);
@@ -324,40 +324,41 @@ public sealed class ImpellerTemplate : IPartDrawingTemplate
     private static double Weight(double areaMm2, double thicknessMm, int quantity, double density) =>
         areaMm2 * thicknessMm * 1e-9 * density * quantity;
 
-    private static ImpellerData Calculate(FabricationRuleSet r)
+    private static ImpellerData Calculate(FabricationRuleSet r, double outerDiameter)
     {
-        var inlet = r.Number("inlet_dia");
+        var k = outerDiameter / r.Number("outer_dia");
+        var inlet = r.Number("inlet_dia") * k; ;
 
         var data = new ImpellerData
         {
             Material = r.Text("material"),
             BalanceNote = r.Text("balance_note"),
             Density = r.Number("density"),
-            OuterDiameter = r.Number("outer_dia"),
+            OuterDiameter = outerDiameter,
             InletDiameter = inlet,
             BackThickness = r.Number("back_plate_thickness"),
             BackBoreDiameter = r.Number("back_plate_bore"),
-            HubPcd = r.Number("hub_pcd"),
+            HubPcd = r.Number("hub_pcd") * k,
             HubHoleDiameter = r.Number("hub_hole_dia"),
             HubHoleCount = r.Count("hub_hole_count"),
             ShroudThickness = r.Number("shroud_thickness"),
             BladeCount = r.Count("blade_count"),
             BladeThickness = r.Number("blade_thickness"),
-            BladeLength = r.Number("blade_length"),
-            RootWidth = r.Number("blade_root_width"),
-            TipWidth = r.Number("blade_tip_width"),
-            BladeRadius = r.Number("blade_radius"),
+            BladeLength = r.Number("blade_length") * k,
+            RootWidth = r.Number("blade_root_width") * k,
+            TipWidth = r.Number("blade_tip_width") * k,
+            BladeRadius = r.Number("blade_radius") * k,
             WrapAngle = r.Number("blade_wrap_angle"),
             BladeWeightFactor = r.Number("blade_weight_factor"),
             RingThickness = r.Number("ring_thickness"),
-            RingWidth = r.Number("ring_width"),
+            RingWidth = r.Number("ring_width") * k,
             RingLength = Math.PI * (inlet + r.Number("ring_thickness")),
-            WasherOuter = r.Number("washer_od"),
-            WasherBore = r.Number("washer_bore"),
+            WasherOuter = r.Number("washer_od") * k,
+            WasherBore = r.Number("washer_bore") * k,
             WasherHole = r.Number("washer_hole_dia"),
-            WasherPcd = r.Number("washer_pcd"),
+            WasherPcd = r.Number("washer_pcd") * k,
             WasherThickness = r.Number("washer_thickness"),
-            StripLength = r.Number("strip_length"),
+            StripLength = r.Number("strip_length") * k,
             StripWidth = r.Number("strip_width"),
             StripThickness = r.Number("strip_thickness")
         };

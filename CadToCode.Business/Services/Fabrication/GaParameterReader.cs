@@ -161,7 +161,21 @@ public sealed class GaParameterReader
 
 
             }
+            if (part.Code == FabricationDrawingCodes.Impeller)
+            {
+                var impellerSizes = ReadImpellerDiameters(document, entities);
 
+                if (impellerSizes.Count == 1)
+                {
+                    input.Sizes[FabricationSizeKeys.ImpellerOuterDiameter] = impellerSizes[0];
+                }
+                else if (impellerSizes.Count > 1)
+                {
+                    var found = string.Join(", ", impellerSizes.Select(v =>
+                        v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
+                    result.Warnings.Add($"Impeller outer diameter candidates found in the GA: {found}. Enter the correct one.");
+                }
+            }
             result.Parts.Add(input);
         }
 
@@ -181,7 +195,52 @@ public sealed class GaParameterReader
         result.Parts = result.Parts.OrderBy(p => p.DrawingCode, StringComparer.Ordinal).ToList();
         return result;
     }
+    private static readonly string[] ImpellerLayers = { "BACKPLATE", "SHROUD", "BLADE" };
 
+    private static List<double> ReadImpellerDiameters(DxfDocument document, List<EntityObject> entities)
+    {
+        var lines = new List<(double MinX, double MinY, double MaxY)>();
+        CollectImpellerLines(entities, lines);
+
+        foreach (var block in document.Blocks)
+        {
+            CollectImpellerLines(block.Entities, lines);
+        }
+
+        var sizes = new List<double>();
+        var ordered = lines.OrderBy(l => l.MinX).ToList();
+        var start = 0;
+
+        for (var i = 1; i <= ordered.Count; i++)
+        {
+            var split = i == ordered.Count || ordered[i].MinX - ordered[i - 1].MinX > 500.0;
+            if (!split) continue;
+
+            var cluster = ordered.Skip(start).Take(i - start).ToList();
+            start = i;
+
+            var span = cluster.Max(l => l.MaxY) - cluster.Min(l => l.MinY);
+            if (span >= 50.0) sizes.Add(Math.Round(span, 1));
+        }
+
+        return sizes.Distinct().OrderBy(v => v).ToList();
+    }
+
+    private static void CollectImpellerLines(
+        IEnumerable<EntityObject> source,
+        List<(double MinX, double MinY, double MaxY)> lines)
+    {
+        foreach (var line in source.OfType<Line>())
+        {
+            var layer = line.Layer?.Name ?? string.Empty;
+            if (!ImpellerLayers.Contains(layer.ToUpperInvariant())) continue;
+
+            lines.Add((
+                Math.Min(line.StartPoint.X, line.EndPoint.X),
+                Math.Min(line.StartPoint.Y, line.EndPoint.Y),
+                Math.Max(line.StartPoint.Y, line.EndPoint.Y)));
+        }
+    }
     private static void AddMissingParts(FabricationGaReadResult result)
     {
         foreach (var part in KnownParts)

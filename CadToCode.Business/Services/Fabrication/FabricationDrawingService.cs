@@ -54,6 +54,21 @@ public sealed class FabricationDrawingService
             return result;
         }
 
+        var impellerOd = request.Parts
+            .Where(p => p.DrawingCode == FabricationDrawingCodes.Impeller)
+            .Select(p => p.Sizes.TryGetValue(FabricationSizeKeys.ImpellerOuterDiameter, out var od) ? od : 0.0)
+            .FirstOrDefault();
+
+        if (impellerOd > 0)
+        {
+            foreach (var dependent in selected.Where(p =>
+                         p.DrawingCode == FabricationDrawingCodes.Hub ||
+                         p.DrawingCode == FabricationDrawingCodes.BlowerDetails))
+            {
+                dependent.Sizes[FabricationSizeKeys.ImpellerOuterDiameter] = impellerOd;
+            }
+        }
+
         Directory.CreateDirectory(outputDirectory);
 
         foreach (var old in Directory.GetFiles(outputDirectory, "*.dxf"))
@@ -74,6 +89,35 @@ public sealed class FabricationDrawingService
             try
             {
                 var rules = await LoadRulesAsync(part.DrawingCode, cancellationToken).ConfigureAwait(false);
+
+                if (part.DrawingCode == FabricationDrawingCodes.Hub || part.DrawingCode == FabricationDrawingCodes.BlowerDetails)
+                {
+                    var impellerRules = await LoadRulesAsync(FabricationDrawingCodes.Impeller, cancellationToken).ConfigureAwait(false);
+                    var referenceOd = impellerRules.Number("outer_dia");
+                    rules.Numbers["ref_impeller_od"] = referenceOd;
+
+                    if (part.DrawingCode == FabricationDrawingCodes.BlowerDetails)
+                    {
+                        var k = part.Size(FabricationSizeKeys.ImpellerOuterDiameter) / referenceOd;
+
+                        foreach (var key in new[]
+                        {
+                            "casing_width", "casing_below_centre", "casing_above_centre", "casing_outlet_width",
+                            "scroll_length", "scroll_width", "big_flange_od", "big_flange_pcd", "inlet_bore",
+                            "stiffener_ring_id", "frame_length", "frame_width", "frame_inner_width",
+                            "jplate_bottom", "jplate_top", "jplate_height", "oplate_width", "oplate_height",
+                            "pedestal_width", "pedestal_height", "base_cross_length",
+                            "inlet_flange_od", "inlet_flange_id", "inlet_flange_pcd",
+                            "tp_flange_od", "tp_flange_id", "tp_flange_pcd",
+                            "outlet_outer_width", "outlet_outer_height", "outlet_inner_width", "outlet_inner_height",
+                            "cutoff_length_1", "cutoff_length_2", "door_width", "door_height",
+                            "lifting_length", "lifting_width", "inlet_ring_length", "mesh_dia"
+                        })
+                        {
+                            if (rules.Numbers.TryGetValue(key, out var value)) rules.Numbers[key] = value * k;
+                        }
+                    }
+                }
                 var titleBlock = TitleBlockFor(request.TitleBlock, part, template, request.Parts);
                 var document = template.Build(part, rules, titleBlock);
                 var fileName = Sanitize($"{titleBlock.DrawingNo}_{part.Name}") + ".dxf";

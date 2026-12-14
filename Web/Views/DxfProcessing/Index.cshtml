@@ -25,7 +25,7 @@
     </div>
 </section>
 
-<section class="cc-panel mb-4 d-none" id="reviewSection" style="display:none !important">
+<section class="cc-panel mb-4 d-none" id="reviewSection">
     <div class="cc-panel-header">
         <h2 class="cc-panel-title">2. Review detected parts</h2>
     </div>
@@ -104,7 +104,7 @@
                         <th style="width:70px">Include</th>
                         <th>Part</th>
                         <th style="width:240px">Drawing no.</th>
-                        <th style="width:180px">Inside diameter (mm)</th>
+                        <th style="width:180px">Inside diameter / Impeller OD (mm)</th>
                     </tr>
                 </thead>
                 <tbody id="fabBody"></tbody>
@@ -261,6 +261,22 @@
                 }, 'number');
                 dia.min = '1'; dia.step = '0.1';
                 tdDia.appendChild(dia);
+              } else if (p.drawingCode === '03') {
+                const od = textInput(p.sizes.impeller_od || '', v => {
+                  const n = parseFloat(v);
+                  if (Number.isFinite(n) && n > 0) p.sizes.impeller_od = n;
+                  else delete p.sizes.impeller_od;
+                }, 'number');
+                od.min = '1'; od.step = '0.1'; od.placeholder = 'Impeller OD';
+                tdDia.appendChild(od);
+              } else if (p.drawingCode === '02') {
+                const bore = textInput(p.sizes.hub_bore || '', v => {
+                  const n = parseFloat(v);
+                  if (Number.isFinite(n) && n > 0) p.sizes.hub_bore = n;
+                  else delete p.sizes.hub_bore;
+                }, 'number');
+                bore.min = '1'; bore.step = '0.1'; bore.placeholder = 'Hub bore';
+                tdDia.appendChild(bore);
               } else tdDia.textContent = '—';
 
               tr.append(tdInc, tdName, tdDrg, tdDia);
@@ -284,6 +300,10 @@
                 .filter(p => diameterCodes.includes(p.drawingCode) && !p.sizes.inside_diameter)
                 .map(p => p.name);
               if (missing.length) warn.push('Inside diameter not found in GA, enter manually: ' + missing.join(', '));
+              fabParts.filter(p => p.drawingCode === '03' && !p.sizes.impeller_od)
+                .forEach(() => warn.push('Impeller outer diameter is not in the GA, enter it manually.'));
+              fabParts.filter(p => p.drawingCode === '02' && !p.sizes.hub_bore)
+                .forEach(() => warn.push('Hub bore is not in the GA, enter the motor shaft bore manually.'));
               const unticked = fabParts.filter(p => !p.include).map(p => p.name);
               if (unticked.length) warn.push('Parts not detected in GA (unticked): ' + unticked.join(', '));
               showWarnings(warn);
