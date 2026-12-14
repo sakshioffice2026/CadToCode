@@ -242,4 +242,4 @@ public sealed class FabricationDrawingService
         var clean = Regex.Replace(name, @"[^A-Za-z0-9_.\-]+", "_").Trim('_', '.');
         return clean.Length == 0 ? "Drawing" : clean;
     }
-}
+} 

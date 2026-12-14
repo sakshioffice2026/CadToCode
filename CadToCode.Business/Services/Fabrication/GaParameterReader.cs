@@ -38,6 +38,9 @@ public sealed class GaParameterReader
 
     private static readonly Regex HolesRegex =
         new(@"(\d+)\s*HOLES", RegexOptions.IgnoreCase);
+
+    private static readonly Regex HubBoreRegex =
+        new(@"HUB\s*BORE\s*(?:%%C|Ø|∅|DIA\.?)?\s*[:=\-]?\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
     public FabricationGaReadResult Read(DxfDocument document, int jobId, string? sourceName = null)
     {
         var result = new FabricationGaReadResult { JobId = jobId };
@@ -145,18 +148,32 @@ public sealed class GaParameterReader
                     diameter = NearestDiameter(tip, dimensions);
                 }
 
+                if (!diameter.HasValue)
+                {
+                    var anchorText = part.Code == FabricationDrawingCodes.OutletSilencer ? "OUTLET" : "INLET";
+
+                    foreach (var anchor in labels)
+                    {
+                        if (!anchor.Position.HasValue) continue;
+                        if (anchor.Text.Trim().ToUpperInvariant() != anchorText) continue;
+
+                        diameter = NearestDiameter(anchor.Position.Value, dimensions);
+                        if (!diameter.HasValue) continue;
+
+                        result.Warnings.Add($"{part.Name}: inside diameter taken from the I/S dimension nearest the {anchorText} view text. Verify.");
+                        break;
+                    }
+                }
+
                 if (diameter.HasValue)
                 {
                     input.Sizes[FabricationSizeKeys.InsideDiameter] = Math.Round(diameter.Value, 1);
+                    ReadFlange(input, diameter.Value, circles, holeDims);
                 }
                 else
                 {
                     input.Include = false;
                     result.Warnings.Add($"{part.Name}: label found, but inside diameter was not found near it. Enter it manually.");
-                    if (part.NeedsDiameter && input.Sizes.TryGetValue(FabricationSizeKeys.InsideDiameter, out var insideDia))
-                    {
-                        ReadFlange(input, insideDia, circles, holeDims);
-                    }
                 }
 
 
@@ -164,16 +181,47 @@ public sealed class GaParameterReader
             if (part.Code == FabricationDrawingCodes.Impeller)
             {
                 var impellerSizes = ReadImpellerDiameters(document, entities);
+                var distinctSizes = impellerSizes.Distinct().OrderBy(v => v).ToList();
+                var ranked = impellerSizes
+                    .GroupBy(v => v)
+                    .Select(g => new { Size = g.Key, Count = g.Count() })
+                    .OrderByDescending(g => g.Count)
+                    .ThenBy(g => g.Size)
+                    .ToList();
 
-                if (impellerSizes.Count == 1)
+                if (distinctSizes.Count == 1)
                 {
-                    input.Sizes[FabricationSizeKeys.ImpellerOuterDiameter] = impellerSizes[0];
+                    input.Sizes[FabricationSizeKeys.ImpellerOuterDiameter] = distinctSizes[0];
                 }
-                else if (impellerSizes.Count > 1)
+                else if (ranked.Count > 1)
                 {
-                    var found = string.Join(", ", impellerSizes.Select(v =>
-                        v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
-                    result.Warnings.Add($"Impeller outer diameter candidates found in the GA: {found}. Enter the correct one.");
+                    var listed = string.Join(", ", ranked.Select(g =>
+                        g.Size.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " (" + g.Count + " views)"));
+
+                    if (ranked[0].Count > ranked[1].Count)
+                    {
+                        input.Sizes[FabricationSizeKeys.ImpellerOuterDiameter] = ranked[0].Size;
+                        result.Warnings.Add($"Impeller outer diameter set to {ranked[0].Size.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} (most common view). Candidates: {listed}. Verify.");
+                    }
+                    else
+                    {
+                        result.Warnings.Add($"Impeller outer diameter candidates found in the GA: {listed}. Enter the correct one.");
+                    }
+                }
+            }
+
+            if (part.Code == FabricationDrawingCodes.Hub)
+            {
+                foreach (var note in labels)
+                {
+                    var bore = HubBoreRegex.Match(note.Text);
+                    if (!bore.Success) continue;
+
+                    if (!double.TryParse(bore.Groups[1].Value, System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var boreValue) || boreValue <= 0) continue;
+
+                    input.Sizes[FabricationSizeKeys.HubBore] = boreValue;
+                    break;
                 }
             }
             result.Parts.Add(input);
@@ -223,7 +271,7 @@ public sealed class GaParameterReader
             if (span >= 50.0) sizes.Add(Math.Round(span, 1));
         }
 
-        return sizes.Distinct().OrderBy(v => v).ToList();
+        return sizes;
     }
 
     private static void CollectImpellerLines(
