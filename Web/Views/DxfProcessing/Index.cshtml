@@ -5,7 +5,7 @@
 <div class="cc-topbar">
     <div>
         <h1 class="cc-page-title">Manufacturing Drawings</h1>
-        <p class="cc-page-meta">Upload a GA .dxf drawing, review the detected parts, then generate one manufacturing drawing per part.</p>
+        <p class="cc-page-meta">Upload a GA .dxf drawing, check the sizes read from it, then generate one fabrication drawing per part.</p>
     </div>
 </div>
 
@@ -25,52 +25,12 @@
     </div>
 </section>
 
-<section class="cc-panel mb-4 d-none" id="reviewSection">
+<section class="cc-panel d-none" id="fabSection">
     <div class="cc-panel-header">
-        <h2 class="cc-panel-title">2. Review detected parts</h2>
+        <h2 class="cc-panel-title">2. Fabrication drawings</h2>
     </div>
     <div class="cc-panel-body">
-        <p class="text-muted small mb-3">Untick parts you don't need, rename them, or merge a component into another. Your choices are remembered for the next upload.</p>
-        <div class="table-responsive">
-            <table class="table align-middle mb-3">
-                <thead>
-                    <tr>
-                        <th style="width:70px">Include</th>
-                        <th style="width:110px">Type</th>
-                        <th>Part name</th>
-                        <th style="width:90px">Entities</th>
-                        <th style="width:220px">Merge into</th>
-                    </tr>
-                </thead>
-                <tbody id="reviewBody"></tbody>
-            </table>
-        </div>
-        <button type="button" class="cc-btn cc-btn-primary" id="generateBtn">Generate Manufacturing Drawings</button>
-    </div>
-</section>
-
-<section class="cc-panel d-none" id="resultsSection">
-    <div class="cc-panel-header">
-        <h2 class="cc-panel-title">3. Manufacturing drawings</h2>
-        <a id="zipBtn" class="cc-btn cc-btn-ghost cc-btn-small" href="#">Download All (ZIP)</a>
-    </div>
-    <div class="cc-panel-body">
-        <ul class="list-group" id="resultsList"></ul>
-        <div id="skippedNote" class="alert alert-warning small mt-3 d-none" role="alert"></div>
-        <div id="summaryNote" class="alert alert-secondary small mt-2 d-none" role="alert"></div>
-        <div id="reportBox" class="alert alert-info small mt-2 d-none" role="alert">
-            <strong>Report</strong>
-            <ul class="mb-0 mt-2" id="reportList"></ul>
-        </div>
-    </div>
-</section>
-
-<section class="cc-panel mt-4 d-none" id="fabSection">
-    <div class="cc-panel-header">
-        <h2 class="cc-panel-title">Fabrication drawings (template based)</h2>
-    </div>
-    <div class="cc-panel-body">
-        <p class="text-muted small mb-3">Check the sizes read from the GA. Correct or enter them before generating.</p>
+        <p class="text-muted small mb-3">Sizes are read from the GA where it contains them. Where it does not, enter the size in the table. A part with a missing size is not generated.</p>
         <div id="fabWarnBox" class="alert alert-warning d-none" role="alert">
             <strong>Warnings</strong>
             <ul class="mb-0 mt-2" id="fabWarnings"></ul>
@@ -103,8 +63,9 @@
                     <tr>
                         <th style="width:70px">Include</th>
                         <th>Part</th>
-                        <th style="width:240px">Drawing no.</th>
-                        <th style="width:180px">Inside diameter / Impeller OD (mm)</th>
+                        <th style="width:200px">Drawing no.</th>
+                        <th style="width:170px">Size (mm)</th>
+                        <th style="width:340px">Status</th>
                     </tr>
                 </thead>
                 <tbody id="fabBody"></tbody>
@@ -112,6 +73,10 @@
         </div>
         <button type="button" class="cc-btn cc-btn-primary" id="fabBtn">Generate Fabrication Drawings</button>
         <a id="fabZipBtn" class="cc-btn cc-btn-ghost cc-btn-small d-none" href="#">Download All (ZIP)</a>
+        <div id="fabSkippedBox" class="alert alert-warning small mt-3 d-none" role="alert">
+            <strong>Not generated</strong>
+            <ul class="mb-0 mt-2" id="fabSkipped"></ul>
+        </div>
         <ul class="list-group mt-3" id="fabList"></ul>
     </div>
 </section>
@@ -120,100 +85,26 @@
     <script>
         (function () {
           let jobId = null;
-          let items = [];
           const form = document.getElementById('uploadForm');
           const alertBox = document.getElementById('statusAlert');
-          const reviewSection = document.getElementById('reviewSection');
-          const reviewBody = document.getElementById('reviewBody');
-          const resSection = document.getElementById('resultsSection');
-          const list = document.getElementById('resultsList');
-          const zipBtn = document.getElementById('zipBtn');
-          const skippedNote = document.getElementById('skippedNote');
-          const summaryNote = document.getElementById('summaryNote');
-          const reportBox = document.getElementById('reportBox');
-          const reportList = document.getElementById('reportList');
           const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
-
-          function show(msg, type) {
-            alertBox.className = 'alert mt-3 alert-' + type;
-            alertBox.textContent = msg;
-          }
-
-          function showReport(data) {
-            reportList.innerHTML = '';
-            const add = text => {
-              const li = document.createElement('li');
-              li.textContent = text;
-              reportList.appendChild(li);
-            };
-
-            if (data.unmatchedDimensions > 0)
-              add('Dimensions not matched to any part: ' + data.unmatchedDimensions);
-            (data.unsupportedEntities || []).forEach(u =>
-              add('Unsupported entity type not drawn: ' + u.type + ' x ' + u.count));
-            if (data.skippedSmall && data.skippedSmall.length)
-              add('Layers skipped (below minimum entity count): ' + data.skippedSmall.join(', '));
-            if (data.skipped && data.skipped.length)
-              add('Parts with no matching geometry: ' + data.skipped.join(', '));
-
-            reportBox.classList.toggle('d-none', reportList.children.length === 0);
-          }
-
-          function renderReview() {
-            reviewBody.innerHTML = '';
-            items.forEach((it, i) => {
-              const tr = document.createElement('tr');
-
-              const tdInc = document.createElement('td');
-              const cb = document.createElement('input');
-              cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.checked = it.include; cb.dataset.i = i;
-              cb.addEventListener('change', () => { it.include = cb.checked; });
-              tdInc.appendChild(cb);
-
-              const tdKind = document.createElement('td');
-              tdKind.textContent = it.kind === 'component' ? 'Component' : (it.drgNo ? 'Callout' : 'Label');
-
-              const tdName = document.createElement('td');
-              const nameIn = document.createElement('input');
-              nameIn.type = 'text'; nameIn.className = 'form-control form-control-sm'; nameIn.value = it.name;
-              nameIn.addEventListener('input', () => { it.name = nameIn.value; });
-              tdName.appendChild(nameIn);
-              if (it.drgNo) {
-                const small = document.createElement('div');
-                small.className = 'text-muted small'; small.textContent = 'DRG NO. ' + it.drgNo;
-                tdName.appendChild(small);
-              }
-
-              const tdCount = document.createElement('td');
-              tdCount.textContent = it.kind === 'component' ? it.entities : '—';
-
-              const tdMerge = document.createElement('td');
-              if (it.kind === 'component') {
-                const sel = document.createElement('select');
-                sel.className = 'form-select form-select-sm';
-                const none = document.createElement('option'); none.value = ''; none.textContent = '— none —'; sel.appendChild(none);
-                items.filter(o => o.kind === 'component' && o.key !== it.key).forEach(o => {
-                  const op = document.createElement('option'); op.value = o.key; op.textContent = o.name; sel.appendChild(op);
-                });
-                sel.value = it.mergeInto || '';
-                sel.addEventListener('change', () => { it.mergeInto = sel.value || null; });
-                tdMerge.appendChild(sel);
-              } else tdMerge.textContent = '—';
-
-              tr.append(tdInc, tdKind, tdName, tdCount, tdMerge);
-              reviewBody.appendChild(tr);
-            });
-          }
 
           const fabSection = document.getElementById('fabSection');
           const fabBody = document.getElementById('fabBody');
           const fabList = document.getElementById('fabList');
           const fabWarnings = document.getElementById('fabWarnings');
+          const fabWarnBox = document.getElementById('fabWarnBox');
           const fabZipBtn = document.getElementById('fabZipBtn');
+          const fabSkippedBox = document.getElementById('fabSkippedBox');
+          const fabSkipped = document.getElementById('fabSkipped');
           const diameterCodes = ['04', '05', '06'];
+          const needOdText = 'impeller OD (enter it on the IMPELLER row)';
           let fabParts = [];
 
-          const fabWarnBox = document.getElementById('fabWarnBox');
+          function show(msg, type) {
+            alertBox.className = 'alert mt-3 alert-' + type;
+            alertBox.textContent = msg;
+          }
 
           function showWarnings(warnings) {
             fabWarnings.innerHTML = '';
@@ -235,6 +126,68 @@
             return input;
           }
 
+          function impellerOd() {
+            const imp = fabParts.find(x => x.drawingCode === '03');
+            return imp && imp.sizes.impeller_od ? imp.sizes.impeller_od : 0;
+          }
+
+          function missingFor(p) {
+            const m = [];
+            if (p.drawingCode === '03' && !p.sizes.impeller_od) m.push('impeller OD');
+            if (p.drawingCode === '02') {
+              if (!impellerOd()) m.push(needOdText);
+              if (!p.sizes.hub_bore) m.push('hub bore');
+            }
+            if (p.drawingCode === '07' && !impellerOd()) m.push(needOdText);
+            if (diameterCodes.includes(p.drawingCode) && !p.sizes.inside_diameter) m.push('inside diameter');
+            return m;
+          }
+
+          function statusFor(p) {
+            const missing = missingFor(p);
+            const code = p.drawingCode;
+
+            if (missing.length) {
+              if (code === '03') return ['The GA does not give one clear impeller OD. Enter it to generate this drawing.', 'text-warning'];
+              if (code === '02' && !p.sizes.hub_bore) return ['The hub bore is not in the GA. Enter the motor shaft bore to generate this drawing.', 'text-warning'];
+              if (code === '02' || code === '07') return ['Needs the impeller OD. Enter it on the IMPELLER row.', 'text-warning'];
+              return ['Inside diameter not found in the GA. Enter it to generate this drawing.', 'text-warning'];
+            }
+
+            if (!p.include) return ['Part not found in the GA. Tick Include to generate it anyway.', 'text-muted'];
+
+            if (code === '03') return [p.gaRead ? 'Read from the GA. Check it is the correct impeller.' : 'Entered manually. Other impeller sizes scale from it.', 'text-success'];
+            if (code === '02') return [p.gaRead ? 'Read from the GA. Other hub sizes scale from the impeller OD.' : 'Entered manually. Other hub sizes scale from the impeller OD.', 'text-success'];
+            if (code === '07') return ['Sizes are scaled from the impeller OD, not measured from the GA.', 'text-muted'];
+            return [p.gaRead ? 'Inside diameter read from the GA. Check it matches this part.' : 'Entered manually.', 'text-success'];
+          }
+
+          function refreshRows() {
+            fabParts.forEach(p => {
+              if (!p.ui) return;
+              if (p.unticked && !p.include && missingFor(p).length === 0) {
+                p.include = true;
+                p.unticked = false;
+                p.ui.cb.checked = true;
+              }
+              const s = statusFor(p);
+              p.ui.status.textContent = s[0];
+              p.ui.status.className = 'small ' + s[1];
+            });
+          }
+
+          function sizeInput(p, key, placeholder) {
+            const input = textInput(p.sizes[key] || '', v => {
+              const n = parseFloat(v);
+              if (Number.isFinite(n) && n > 0) p.sizes[key] = n;
+              else delete p.sizes[key];
+              refreshRows();
+            }, 'number');
+            input.min = '1'; input.step = '0.1';
+            if (placeholder) input.placeholder = placeholder;
+            return input;
+          }
+
           function renderFabrication() {
             fabBody.innerHTML = '';
             fabParts.forEach(p => {
@@ -243,7 +196,7 @@
               const tdInc = document.createElement('td');
               const cb = document.createElement('input');
               cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.checked = p.include;
-              cb.addEventListener('change', () => { p.include = cb.checked; });
+              cb.addEventListener('change', () => { p.include = cb.checked; p.unticked = false; refreshRows(); });
               tdInc.appendChild(cb);
 
               const tdName = document.createElement('td');
@@ -253,35 +206,34 @@
               tdDrg.appendChild(textInput(p.drawingNo || '', v => { p.drawingNo = v.trim(); }));
 
               const tdDia = document.createElement('td');
-              if (diameterCodes.includes(p.drawingCode)) {
-                const dia = textInput(p.sizes.inside_diameter || '', v => {
-                  const n = parseFloat(v);
-                  if (Number.isFinite(n) && n > 0) p.sizes.inside_diameter = n;
-                  else delete p.sizes.inside_diameter;
-                }, 'number');
-                dia.min = '1'; dia.step = '0.1';
-                tdDia.appendChild(dia);
-              } else if (p.drawingCode === '03') {
-                const od = textInput(p.sizes.impeller_od || '', v => {
-                  const n = parseFloat(v);
-                  if (Number.isFinite(n) && n > 0) p.sizes.impeller_od = n;
-                  else delete p.sizes.impeller_od;
-                }, 'number');
-                od.min = '1'; od.step = '0.1'; od.placeholder = 'Impeller OD';
-                tdDia.appendChild(od);
-              } else if (p.drawingCode === '02') {
-                const bore = textInput(p.sizes.hub_bore || '', v => {
-                  const n = parseFloat(v);
-                  if (Number.isFinite(n) && n > 0) p.sizes.hub_bore = n;
-                  else delete p.sizes.hub_bore;
-                }, 'number');
-                bore.min = '1'; bore.step = '0.1'; bore.placeholder = 'Hub bore';
-                tdDia.appendChild(bore);
-              } else tdDia.textContent = '—';
+              if (diameterCodes.includes(p.drawingCode)) tdDia.appendChild(sizeInput(p, 'inside_diameter', 'Inside diameter'));
+              else if (p.drawingCode === '03') tdDia.appendChild(sizeInput(p, 'impeller_od', 'Impeller OD'));
+              else if (p.drawingCode === '02') tdDia.appendChild(sizeInput(p, 'hub_bore', 'Hub bore'));
+              else tdDia.textContent = '—';
 
-              tr.append(tdInc, tdName, tdDrg, tdDia);
+              const tdStatus = document.createElement('td');
+
+              p.ui = { cb: cb, status: tdStatus };
+              tr.append(tdInc, tdName, tdDrg, tdDia, tdStatus);
               fabBody.appendChild(tr);
             });
+            refreshRows();
+          }
+
+          function showSkipped(madeNames) {
+            fabSkipped.innerHTML = '';
+            fabParts.forEach(p => {
+              if (madeNames.has(p.name)) return;
+              const li = document.createElement('li');
+              const missing = missingFor(p);
+              let reason;
+              if (!p.include) reason = 'not ticked in the Include column.';
+              else if (missing.length) reason = 'missing ' + missing.join(' and ') + '.';
+              else reason = 'see the warnings above.';
+              li.textContent = p.name + ': ' + reason;
+              fabSkipped.appendChild(li);
+            });
+            fabSkippedBox.classList.toggle('d-none', fabSkipped.children.length === 0);
           }
 
           async function loadFabrication() {
@@ -293,20 +245,13 @@
               const data = await res.json();
               if (!res.ok || !data.success) { show(data.message || 'Could not read GA sizes.', 'warning'); return; }
               fabParts = data.parts.map(p => Object.assign({}, p, { sizes: p.sizes || {} }));
+              fabParts.forEach(p => {
+                p.gaRead = Object.keys(p.sizes).length > 0;
+                p.unticked = !p.include && missingFor(p).length > 0;
+              });
               document.getElementById('fabJobNo').value = data.jobNo || '';
               renderFabrication();
-              const warn = (data.warnings || []).slice();
-              const missing = fabParts
-                .filter(p => diameterCodes.includes(p.drawingCode) && !p.sizes.inside_diameter)
-                .map(p => p.name);
-              if (missing.length) warn.push('Inside diameter not found in GA, enter manually: ' + missing.join(', '));
-              fabParts.filter(p => p.drawingCode === '03' && !p.sizes.impeller_od)
-                .forEach(() => warn.push('Impeller outer diameter is not in the GA, enter it manually.'));
-              fabParts.filter(p => p.drawingCode === '02' && !p.sizes.hub_bore)
-                .forEach(() => warn.push('Hub bore is not in the GA, enter the motor shaft bore manually.'));
-              const unticked = fabParts.filter(p => !p.include).map(p => p.name);
-              if (unticked.length) warn.push('Parts not detected in GA (unticked): ' + unticked.join(', '));
-              showWarnings(warn);
+              showWarnings(data.warnings);
               fabSection.classList.remove('d-none');
             } catch (err) { show('Error: ' + err.message, 'danger'); }
           }
@@ -314,9 +259,14 @@
           document.getElementById('fabBtn').addEventListener('click', async () => {
             const btn = document.getElementById('fabBtn');
             btn.disabled = true; btn.textContent = 'Generating…';
-            fabList.innerHTML = ''; fabZipBtn.classList.add('d-none'); showWarnings([]);
+            fabList.innerHTML = ''; fabZipBtn.classList.add('d-none'); fabSkippedBox.classList.add('d-none'); showWarnings([]);
 
             const value = id => document.getElementById(id).value.trim();
+            const parts = fabParts.map(p => {
+              const copy = Object.assign({}, p);
+              delete copy.ui; delete copy.gaRead; delete copy.unticked;
+              return copy;
+            });
             const payload = {
               jobId: jobId,
               titleBlock: {
@@ -326,7 +276,7 @@
                 checkedBy: value('fabChecked'),
                 approvedBy: value('fabApproved')
               },
-              parts: fabParts
+              parts: parts
             };
 
             const fd = new FormData();
@@ -337,7 +287,12 @@
             try {
               const res = await fetch('/DxfProcessing/GenerateFabricationDrawings', { method: 'POST', body: fd });
               const data = await res.json();
-              if (!res.ok || !data.success) { show(data.message || 'Generation failed.', 'danger'); return; }
+              if (!res.ok || !data.success) {
+                show(data.message || 'Generation failed.', 'danger');
+                showWarnings([data.message || 'Generation failed.']);
+                showSkipped(new Set());
+                return;
+              }
               data.files.forEach(f => {
                 const li = document.createElement('li');
                 li.className = 'list-group-item d-flex justify-content-between align-items-center';
@@ -352,87 +307,25 @@
               fabZipBtn.href = '/DxfProcessing/DownloadFabricationZip?jobId=' + data.jobId;
               fabZipBtn.classList.remove('d-none');
               showWarnings(data.warnings);
-              show('Fabrication drawings generated: ' + data.files.length, 'success');
+              showSkipped(new Set(data.files.map(f => f.name)));
+              show('Fabrication drawings generated: ' + data.files.length + ' of ' + fabParts.length + '.', data.files.length === fabParts.length ? 'success' : 'warning');
             } catch (err) { show('Error: ' + err.message, 'danger'); }
             finally { btn.disabled = false; btn.textContent = 'Generate Fabrication Drawings'; }
           });
 
           form.addEventListener('submit', async e => {
             e.preventDefault();
-            reviewSection.classList.add('d-none'); resSection.classList.add('d-none');
-            reportBox.classList.add('d-none');
             fabSection.classList.add('d-none'); fabList.innerHTML = ''; fabZipBtn.classList.add('d-none');
+            fabSkippedBox.classList.add('d-none'); fabParts = [];
             show('Uploading and extracting…', 'info');
             try {
               const res = await fetch('/DxfProcessing/UploadGaDxf', { method: 'POST', body: new FormData(form) });
               const data = await res.json();
               if (!res.ok || !data.success) { show(data.message || 'Upload failed.', 'danger'); return; }
               jobId = data.jobId;
-              items = data.items;
-              show('Extraction complete: ' + data.layerCount + ' part(s) found (job #' + data.jobId + '). Review them below.', 'success');
-              renderReview();
-              reviewSection.classList.remove('d-none');
+              show('GA read (job #' + data.jobId + '). Check the sizes below.', 'success');
               await loadFabrication();
             } catch (err) { show('Error: ' + err.message, 'danger'); }
-          });
-
-          document.getElementById('generateBtn').addEventListener('click', async () => {
-            const btn = document.getElementById('generateBtn');
-            btn.disabled = true; btn.textContent = 'Generating…';
-            const fd = new FormData();
-            fd.append('jobId', jobId);
-            fd.append('selections', JSON.stringify(items.map(i => ({ key: i.key, name: i.name, include: i.include, mergeInto: i.mergeInto }))));
-            fd.append('__RequestVerificationToken', token);
-            try {
-              const res = await fetch('/DxfProcessing/GenerateManufacturingDrawings', { method: 'POST', body: fd });
-              const data = await res.json();
-              if (!res.ok || !data.success) { show(data.message || 'Generation failed.', 'danger'); return; }
-              list.innerHTML = '';
-              data.files.forEach(f => {
-                const li = document.createElement('li');
-                li.className = 'list-group-item';
-                const row = document.createElement('div');
-                row.className = 'd-flex justify-content-between align-items-center';
-                const name = document.createElement('span');
-                name.textContent = f.part + ' (' + f.fileName + ', ' + f.entities + ' entities)';
-                const a = document.createElement('a');
-                a.href = f.url; a.download = f.fileName; a.className = 'cc-btn cc-btn-ghost cc-btn-small';
-                a.textContent = 'Download';
-                row.append(name, a);
-                li.appendChild(row);
-                const info = document.createElement('div');
-                info.className = 'small text-muted mt-1';
-                info.textContent = 'Source: ' + f.sourceEntities + ' | Flagged: ' + f.flagged + ' | Removed: ' + f.removed;
-                li.appendChild(info);
-                if (f.traces && f.traces.length) {
-                  const det = document.createElement('details');
-                  det.className = 'small mt-1';
-                  const sum = document.createElement('summary');
-                  sum.textContent = 'Entities needing review (' + f.traces.length + ')';
-                  det.appendChild(sum);
-                  const ul = document.createElement('ul');
-                  ul.className = 'mb-0';
-                  f.traces.forEach(t => {
-                    const tl = document.createElement('li');
-                    tl.textContent = t.handle + ' | ' + t.entityType + ' | ' + t.layer + ' | ' + t.status + ' | ' + t.reason;
-                    ul.appendChild(tl);
-                  });
-                  det.appendChild(ul);
-                  li.appendChild(det);
-                }
-                list.appendChild(li);
-              });
-              zipBtn.href = '/DxfProcessing/DownloadAllZip?jobId=' + data.jobId;
-              summaryNote.textContent = 'Flagged entities: ' + data.totalFlagged + ' | Removed entities: ' + data.totalRemoved + ' | Unmatched dimensions: ' + data.unmatchedDimensions + ' | Components skipped by minimum size: ' + ((data.skippedSmall && data.skippedSmall.length) ? data.skippedSmall.join(', ') : 'none');
-              summaryNote.classList.remove('d-none');
-              if (data.skipped && data.skipped.length) {
-                skippedNote.textContent = 'No matching geometry in GA for: ' + data.skipped.join(', ');
-                skippedNote.classList.remove('d-none');
-              } else skippedNote.classList.add('d-none');
-              showReport(data);
-              resSection.classList.remove('d-none');
-            } catch (err) { show('Error: ' + err.message, 'danger'); }
-            finally { btn.disabled = false; btn.textContent = 'Generate Manufacturing Drawings'; }
           });
         })();
     </script>
