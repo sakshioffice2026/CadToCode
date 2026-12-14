@@ -1,62 +1,11 @@
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
-    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
-
-    var isProject = string.Equals(controller, "Project", StringComparison.OrdinalIgnoreCase);
-    var isUpload = isProject && string.Equals(action, "Upload", StringComparison.OrdinalIgnoreCase);
-    var isHistory = isProject && string.Equals(action, "History", StringComparison.OrdinalIgnoreCase);
-    var isDetails = isProject && string.Equals(action, "Details", StringComparison.OrdinalIgnoreCase);
-    var isLibrary = string.Equals(controller, "Library", StringComparison.OrdinalIgnoreCase);
-    var isZoo = string.Equals(controller, "Zoo", StringComparison.OrdinalIgnoreCase);
     var isDxfProcessing = string.Equals(controller, "DxfProcessing", StringComparison.OrdinalIgnoreCase);
-
-    var projectId = isDetails ? ViewContext.RouteData.Values["id"]?.ToString() : null;
 }
 
 <aside class="cc-sidebar" aria-label="Main navigation">
-    <a class="cc-brand" asp-controller="Home" asp-action="Dashboard">
-        <span class="cc-brand-mark" aria-hidden="true">C</span>
-        <span>CadToCode</span>
-    </a>
-
     <nav>
         <ul class="cc-nav">
-            <li>
-                <a class="cc-nav-link @(isUpload ? "active" : string.Empty)"
-                   asp-controller="Project"
-                   asp-action="Upload"
-                   aria-current="@(isUpload ? "page" : null)">
-                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
-                    Upload drawing
-                </a>
-            </li>
-            <li>
-                <a class="cc-nav-link @(isHistory ? "active" : string.Empty)"
-                   asp-controller="Project"
-                   asp-action="History"
-                   aria-current="@(isHistory ? "page" : null)">
-                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-                    History
-                </a>
-            </li>
-            <li>
-                <a class="cc-nav-link @(isLibrary ? "active" : string.Empty)"
-                   asp-controller="Library"
-                   asp-action="Index"
-                   aria-current="@(isLibrary ? "page" : null)">
-                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 2 15-4 1z" /></svg>
-                    CAD Library
-                </a>
-            </li>
-            <li>
-                <a class="cc-nav-link @(isZoo ? "active" : string.Empty)"
-                   asp-controller="Zoo"
-                   asp-action="Index"
-                   aria-current="@(isZoo ? "page" : null)">
-                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg>
-                    Text to CAD
-                </a>
-            </li>
             <li>
                 <a class="cc-nav-link @(isDxfProcessing ? "active" : string.Empty)"
                    asp-controller="DxfProcessing"
@@ -69,41 +18,12 @@
         </ul>
     </nav>
 
-    @if (!string.IsNullOrEmpty(projectId))
-    {
-        <div class="cc-sidebar-section">
-            <p class="cc-sidebar-heading">This project</p>
-            <ul class="cc-nav">
-                <li>
-                    <a class="cc-nav-link active"
-                       asp-controller="Project"
-                       asp-action="Details"
-                       asp-route-id="@projectId"
-                       aria-current="page">
-                        <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" /></svg>
-                        Design and code
-                    </a>
-                </li>
-                <li>
-                    <a class="cc-nav-link"
-                       asp-controller="Project"
-                       asp-action="Download"
-                       asp-route-id="@projectId">
-                        <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0l-5-5m5 5 5-5M4 20h16" /></svg>
-                        Download original
-                    </a>
-                </li>
-            </ul>
-        </div>
-    }
-
-
     <div class="cc-sidebar-footer">
         <form asp-controller="Account" asp-action="Logout" method="post">
             <button type="submit" class="cc-nav-link">
                 Sign out
             </button>
         </form>
-        <span>Millimeters and degrees</span>
+     
     </div>
 </aside>

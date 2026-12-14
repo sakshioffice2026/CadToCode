@@ -3,6 +3,7 @@ using CadToCode.Business.Services.Fabrication;
 using CadToCode.Database;
 using CadToCode.Database.Entities;
 using CadToCode.Models.Options;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using netDxf;
@@ -13,6 +14,7 @@ using System.Text.RegularExpressions;
 using Box = CadToCode.Business.Services.GeoBounds;
 namespace Web.Controllers;
 
+[Authorize]
 public class DxfProcessingController : Controller
 {
     private readonly ApplicationDbContext _db;

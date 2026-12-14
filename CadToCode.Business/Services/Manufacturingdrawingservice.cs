@@ -804,7 +804,7 @@ public sealed class ManufacturingDrawingService : IManufacturingDrawingService
         var flat = new List<EntityObject>();
 
         foreach (var e in doc.Entities.All.ToList())
-        {
+        { 
             Flatten(e, flat, 0);
         }
 

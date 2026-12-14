@@ -29,7 +29,7 @@ public class AccountController : Controller
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            return RedirectToAction("Dashboard", "Home");
+            return RedirectToAction("Index", "DxfProcessing");
         }
 
         return View(new LoginViewModel { ReturnUrl = returnUrl });
@@ -83,7 +83,7 @@ public class AccountController : Controller
             return LocalRedirect(model.ReturnUrl);
         }
 
-        return RedirectToAction("Dashboard", "Home");
+        return RedirectToAction("Index", "DxfProcessing"); 
     }
 
     [AllowAnonymous]
@@ -92,7 +92,7 @@ public class AccountController : Controller
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            return RedirectToAction("Dashboard", "Home");
+            return RedirectToAction("Dashboard", "Home"); return RedirectToAction("Index", "DxfProcessing");
         }
 
         return View(new RegisterViewModel());
@@ -145,7 +145,7 @@ public class AccountController : Controller
         await _users.AddAsync(user);
         await SignInUserAsync(user, isPersistent: false);
 
-        return RedirectToAction("Dashboard", "Home");
+        return RedirectToAction("Index", "DxfProcessing");
     }
 
     [Authorize]

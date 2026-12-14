@@ -145,6 +145,25 @@ a {
     font-size: 0.74rem;
 }
 
+    .cc-sidebar-footer .cc-nav-link {
+        width: 100%;
+        border: 0;
+        border-left: 3px solid transparent;
+        background: transparent;
+        font-family: var(--cc-font-body);
+        font-size: 0.95rem;
+        text-align: left;
+        cursor: pointer;
+    }
+
+        .cc-sidebar-footer .cc-nav-link:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: #ffffff;
+        }
+
+    .cc-sidebar-footer form {
+        margin: 0 0 0.75rem;
+    }
 /* ---------- Topbar ---------- */
 
 .cc-page-title {

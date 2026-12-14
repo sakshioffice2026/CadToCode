@@ -3,19 +3,15 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - CadToCode</title>
+    <title>@ViewData["Title"]</title>
 
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/workbench.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
 </head>
 <body class="cc-auth-page">
     <main class="cc-auth-shell">
-        <a class="cc-brand cc-auth-brand" asp-controller="Home" asp-action="Index">
-            <span class="cc-brand-mark" aria-hidden="true">C</span>
-            <span>CadToCode</span>
-        </a>
-
         @RenderBody()
 
         <p class="cc-auth-footer">
