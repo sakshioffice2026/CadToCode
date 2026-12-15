@@ -170,7 +170,7 @@ public class FilesController : Controller
         }
 
         TempData["FilesWarnings"] = string.Join('\n', inspection.Warnings);
-        TempData["FilesSuccess"] = "File uploaded. Confirm units and scale.";
+        TempData["FilesSuccess"] = "File uploaded. Confirm the units.";
         return RedirectToAction(nameof(Index), new { id = record.Id });
     }
 
@@ -189,7 +189,7 @@ public class FilesController : Controller
 
         if (!ModelState.IsValid)
         {
-            return Fail("Check the unit, scale and dimensions.", record.Id);
+            return Fail("Check the unit and dimensions.", record.Id);
         }
 
         var resolution = _unitResolver.Resolve(record.Kind, confirmation);
@@ -206,7 +206,7 @@ public class FilesController : Controller
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         TempData["FilesSuccess"] = resolution.ErrorPercent is null
-            ? "Units and scale confirmed."
+                       ? "Units confirmed."
             : $"Scale confirmed. Error range: ±{resolution.ErrorPercent}%. The result is Unverified.";
 
         return RedirectToAction(nameof(Index), new { id = record.Id });
@@ -316,7 +316,7 @@ public class FilesController : Controller
 
         if (!HasConfirmedUnits(record))
         {
-            return BadRequest(new { error = "Confirm units and scale before running an operation." });
+            return BadRequest(new { error = "Confirm the units before running an operation." });
         }
 
         // Only inputs the operation declares are kept. Anything else in the request is dropped.

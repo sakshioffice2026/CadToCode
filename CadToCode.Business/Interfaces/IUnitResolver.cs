@@ -8,7 +8,7 @@ public sealed class UnitResolution
     public bool IsValid { get; init; }
     public string? ErrorMessage { get; init; }
     public string Unit { get; init; } = string.Empty;
-    public decimal ScaleFactor { get; init; } = 1m;
+    public decimal? ScaleFactor { get; init; }
     public double? ErrorPercent { get; init; }
 }
 

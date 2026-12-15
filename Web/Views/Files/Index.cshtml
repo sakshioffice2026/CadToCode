@@ -82,7 +82,7 @@ else
         {
             <p>
                 <span class="cc-chip cc-files-ok">
-                    Confirmed: @(isImage ? $"{current.ScaleFactor:0.######} mm per pixel" : $"{current.ConfirmedUnit}, scale {current.ScaleFactor:0.######}")
+                    Confirmed: @(isImage ? $"{current.ScaleFactor:0.######} mm per pixel" : current.ConfirmedUnit)
                 </span>
             </p>
         }
@@ -130,18 +130,12 @@ else
                                 }
                             </select>
                         </label>
-                        <label>
-                            Scale factor
-                            <input type="number" class="cc-inline-input" name="Confirmation.ScaleFactor"
-                                   value="@Model.Confirmation.ScaleFactor.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)"
-                                   min="0.000001" step="any" required />
-                        </label>
                     </div>
                 }
 
                 <div class="cc-files-actions">
                     <button type="submit" class="cc-btn cc-btn-primary">
-                        @(current.IsUnitsConfirmed ? "Update units and scale" : "Confirm units and scale")
+                        @(current.IsUnitsConfirmed ? (isImage ? "Update units and scale" : "Update units") : (isImage ? "Confirm units and scale" : "Confirm units"))
                     </button>
                 </div>
             </form>
@@ -168,7 +162,7 @@ else
         }
         else if (!current.IsUnitsConfirmed)
         {
-            <div class="cc-alert cc-alert-note">Confirm units and scale before running an operation.</div>
+            <div class="cc-alert cc-alert-note">@(isImage ? "Confirm the scale" : "Confirm units") before running an operation.</div>
         }
         else if (!Model.CanUpload)
         {

@@ -38,17 +38,11 @@ public sealed class UnitResolver : IUnitResolver
             return Invalid("Choose a supported unit.");
         }
 
-        if (confirmation.ScaleFactor <= 0)
-        {
-            return Invalid("The scale must be greater than zero.");
-        }
-
-        return new UnitResolution
+       return new UnitResolution
         {
             IsValid = true,
-            Unit = confirmation.Unit,
-            ScaleFactor = confirmation.ScaleFactor
-        };
+           Unit = confirmation.Unit
+       };
     }
 
     private static UnitResolution ResolveImage(IReadOnlyList<KnownDimensionDto>? dimensions)

@@ -47,10 +47,13 @@ else
                 <dt>Units</dt>
                 <dd>@(Model.ConfirmedUnit ?? "Not confirmed")</dd>
             </div>
-            <div>
-                <dt>Scale factor</dt>
-                <dd>@(Model.ScaleFactor?.ToString("0.######") ?? "Not set")</dd>
-            </div>
+            @if (Model.FileKind == "Image")
+            {
+                <div>
+                    <dt>Scale</dt>
+                    <dd>@(Model.ScaleFactor is null ? "Not set" : $"{Model.ScaleFactor:0.######} mm per pixel")</dd>
+                </div>
+            }
             <div>
                 <dt>Unit confirmation</dt>
                 <dd>@(Model.IsUnitsConfirmed ? "Confirmed" : "Pending")</dd>

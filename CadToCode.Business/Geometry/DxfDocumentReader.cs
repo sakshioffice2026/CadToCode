@@ -182,6 +182,7 @@ public sealed class DxfDocumentReader
                 case DxfVertex:
                 case DxfAttribute:
                 case DxfAttributeDefinition:
+                    context.Document.Skip(entity.EntityTypeString);
                     break;
 
                 default:

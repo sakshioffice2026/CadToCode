@@ -16,8 +16,7 @@ namespace CadToCode.Business.Conversion;
 
 /// <summary>
 /// Traces the vector paths and text of one PDF page into a DXF. The result is always Unverified.
-/// A PDF point is 1/72 inch on paper. Real size is the paper size times the scale the user confirmed
-/// (scale 1 means the PDF was printed at full size, scale 50 means 1:50).
+/// A PDF point is 1/72 inch on paper. Real size is the paper size at full size (1:1). There is no scale input for PDF.
 /// </summary>
 public sealed class PdfToDxfConverter : IFormatConverter
 {
@@ -49,11 +48,6 @@ public sealed class PdfToDxfConverter : IFormatConverter
         if (!CanConvert(context.File.Kind, context.Target))
         {
             return "This converter writes DXF files from PDF files only.";
-        }
-
-        if (context.File.ScaleFactor is not > 0)
-        {
-            return "Confirm the drawing scale before converting. Use 1 when the PDF was printed at full size.";
         }
 
         if (context.Parameters.TryGetValue(PageKey, out var page) && !string.IsNullOrWhiteSpace(page)
@@ -98,7 +92,7 @@ public sealed class PdfToDxfConverter : IFormatConverter
             requestedPage = int.Parse(pageText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture);
         }
 
-        var scale = (double)context.File.ScaleFactor!.Value;
+        const double scale = 1.0;
         var baseName = SafeBaseName(context.File.OriginalFileName);
 
         try
