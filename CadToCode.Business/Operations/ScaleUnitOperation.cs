@@ -97,8 +97,9 @@ public sealed class ScaleUnitOperation : IOperation
     public async Task<OperationOutcome> ExecuteAsync(OperationContext context, CancellationToken cancellationToken = default)
     {
         var before = context.Document;
+        string? error = null;
         if (before is null
-            || !TryGetFactor(context, out var factor, out var targetUnit, out var error)
+            || !TryGetFactor(context, out var factor, out var targetUnit, out error)
             || !_units.TryGetMillimetersPerUnit(targetUnit, out var targetMm))
         {
             return OperationOutcome.Failed(error ?? "The drawing could not be read.");

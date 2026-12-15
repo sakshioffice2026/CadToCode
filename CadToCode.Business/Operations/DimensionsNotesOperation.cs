@@ -70,7 +70,8 @@ public sealed class DimensionsNotesOperation : IOperation
     public async Task<OperationOutcome> ExecuteAsync(OperationContext context, CancellationToken cancellationToken = default)
     {
         var before = context.Document;
-        if (before is null || !Plan(context, out var plan, out var error))
+        string? error = null;
+        if (before is null || !Plan(context, out var plan, out error))
         {
             return OperationOutcome.Failed(error ?? "The drawing could not be read.");
         }

@@ -3,6 +3,7 @@
     ViewData["Title"] = "Files";
     var current = Model.Current;
     var isImage = current?.Kind == "Image";
+    var isDwg = current?.Kind == "Dwg";
     var units = new[] { "Millimeter", "Centimeter", "Meter", "Inch", "Foot" };
 
     string Size(long bytes) => bytes >= 1024 * 1024
@@ -145,6 +146,79 @@ else
                 </div>
             </form>
         }
+    </section>
+
+    <section class="cc-panel cc-files-panel"
+             data-ops
+             data-file-id="@current.Id"
+             data-can-run="@(Model.CanUpload && current.IsUnitsConfirmed && !isDwg ? "true" : "false")"
+             data-ops-url="@Url.Action("Operations", "Files", new { id = current.Id })"
+             data-run-url="@Url.Action("Run", "Files")"
+             data-cancel-url="@Url.Action("Cancel", "Files")"
+             data-status-url="@Url.Action("Status", "Files")">
+        @Html.AntiForgeryToken()
+
+        <div class="cc-panel-header">
+            <h2 class="cc-panel-title">Operations</h2>
+        </div>
+
+        @if (isDwg)
+        {
+            <div class="cc-alert cc-alert-note">DWG is a closed format. Convert the file to DXF before running an operation.</div>
+        }
+        else if (!current.IsUnitsConfirmed)
+        {
+            <div class="cc-alert cc-alert-note">Confirm units and scale before running an operation.</div>
+        }
+        else if (!Model.CanUpload)
+        {
+            <div class="cc-alert cc-alert-note">Your role is view only. You cannot run operations.</div>
+        }
+
+        <div data-ops-error class="cc-alert cc-alert-error" role="alert" hidden></div>
+
+        @if (!isDwg && current.IsUnitsConfirmed)
+        {
+            <form data-ops-form hidden>
+                <div class="cc-files-units">
+                    <label>
+                        Operation
+                        <select class="cc-inline-input" data-ops-select></select>
+                    </label>
+                </div>
+
+                <div class="cc-files-units" data-ops-inputs></div>
+
+                <div class="cc-files-actions">
+                    <button type="submit" class="cc-btn cc-btn-primary" data-ops-run>Run</button>
+                    <button type="button" class="cc-btn cc-btn-ghost" data-ops-cancel hidden>Cancel</button>
+                </div>
+            </form>
+
+            <p class="cc-page-meta" data-ops-status role="status" aria-live="polite" hidden></p>
+        }
+
+        <div data-ops-result hidden>
+            <div class="cc-panel-header">
+                <h3 class="cc-panel-title" data-ops-result-title></h3>
+                <span class="cc-chip" data-ops-result-trust></span>
+            </div>
+
+            <div data-ops-result-warnings></div>
+
+            <table class="cc-stats-table">
+                <thead><tr data-ops-result-head></tr></thead>
+                <tbody data-ops-result-body></tbody>
+            </table>
+
+            <ul class="cc-page-meta" data-ops-result-checks></ul>
+
+            <div class="cc-files-actions" data-ops-result-actions>
+                <a class="cc-btn cc-btn-primary" data-ops-download hidden>Download</a>
+                <a class="cc-btn cc-btn-ghost" data-ops-viewer hidden>Open in viewer</a>
+                <a class="cc-btn cc-btn-ghost" data-ops-convert hidden>Convert to</a>
+            </div>
+        </div>
     </section>
 }
 
