@@ -1,8 +1,72 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "Home";
+    var isOperator = User.IsInRole("Operator");
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="cc-topbar">
+    <div>
+        <h1 class="cc-page-title">Linework</h1>
+        <p class="cc-page-meta">Open, check and convert CAD files offline.</p>
+    </div>
+    <span class="cc-chip cc-chip-muted">@(isOperator ? "Operator" : "Viewer")</span>
 </div>
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <section class="cc-panel cc-files-panel">
+            <div class="cc-panel-header">
+                <h2 class="cc-panel-title">Files</h2>
+            </div>
+            <p class="cc-page-meta">
+                @(isOperator
+                                ? "Upload a DXF, DWG, image or PDF, confirm its units, then run an operation."
+                                : "Browse the uploaded files and their results.")
+            </p>
+            <a class="cc-btn cc-btn-primary" asp-controller="Files" asp-action="Index">Open files</a>
+        </section>
+    </div>
+
+    <div class="col-md-6">
+        <section class="cc-panel cc-files-panel">
+            <div class="cc-panel-header">
+                <h2 class="cc-panel-title">Viewer</h2>
+            </div>
+            <p class="cc-page-meta">Pan, zoom and snap to points on a drawing. Choose a file first.</p>
+            <a class="cc-btn cc-btn-ghost" asp-controller="Viewer" asp-action="Index">Open viewer</a>
+        </section>
+    </div>
+
+    <div class="col-md-6">
+        <section class="cc-panel cc-files-panel">
+            <div class="cc-panel-header">
+                <h2 class="cc-panel-title">Convert</h2>
+            </div>
+            <p class="cc-page-meta">
+                @(isOperator
+                                ? "Convert CAD files and read the loss report for each result."
+                                : "Conversion is available to operators.")
+            </p>
+            <a class="cc-btn cc-btn-ghost" asp-controller="Convert" asp-action="Index">Open convert</a>
+        </section>
+    </div>
+
+    <div class="col-md-6">
+        <section class="cc-panel cc-files-panel">
+            <div class="cc-panel-header">
+                <h2 class="cc-panel-title">History</h2>
+            </div>
+            <p class="cc-page-meta">Every run with its status, trust level and audit chain check.</p>
+            <a class="cc-btn cc-btn-ghost" asp-controller="History" asp-action="Index">Open history</a>
+        </section>
+    </div>
+</div>
+
+<section class="cc-panel cc-files-panel">
+    <div class="cc-panel-header">
+        <h2 class="cc-panel-title">How results are marked</h2>
+    </div>
+    <p class="cc-page-meta">
+        Units must be confirmed before any operation runs. A result is Verified only when it comes from DXF geometry
+        that was read and checked. Results from images and traces are always Unverified.
+    </p>
+</section>

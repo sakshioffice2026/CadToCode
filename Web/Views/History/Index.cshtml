@@ -1,6 +1,25 @@
 ﻿@model Web.Models.HistoryViewModel
+@using System.Text.Json
 @{
     ViewData["Title"] = "History";
+    var isOperator = User.IsInRole("Operator");
+
+    string? TargetFormatOf(string? json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                   && document.RootElement.TryGetProperty("targetFormat", out var value)
+                   && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }
 
 <div class="cc-topbar">
@@ -57,6 +76,13 @@
     }
     else
     {
+        @if (isOperator)
+        {
+            @Html.AntiForgeryToken()
+        }
+
+        <div class="cc-alert cc-alert-error" role="alert" data-history-error hidden></div>
+
         <div class="table-responsive">
             <table class="cc-stats-table cc-history-table">
                 <thead>
@@ -114,7 +140,53 @@
                             </td>
                             <td>@(entry.HasOutput ? "Available" : "—")</td>
                             <td>
-                                <partial name="_ConvertMenu" model="entry.FileId" />
+                                <div class="cc-history-actions">
+                                    @if (isOperator
+                                                                && entry.HasOutput
+                                                                && entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <a class="cc-btn cc-btn-ghost"
+                                           asp-controller="Files"
+                                           asp-action="Download"
+                                           asp-route-runId="@entry.Id">
+                                            Download
+                                        </a>
+                                    }
+
+                                    @if (isOperator
+                                                                && (entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)
+                                                                || entry.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
+                                                                || entry.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)))
+                                    {
+                                        if (entry.Operation.Equals("conversion", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            var targetFormat = TargetFormatOf(entry.ParametersJson);
+                                            if (!string.IsNullOrWhiteSpace(targetFormat))
+                                            {
+                                                <form asp-controller="Convert" asp-action="Start" method="post">
+                                                    <input type="hidden" name="fileId" value="@entry.FileId" />
+                                                    <input type="hidden" name="targetFormat" value="@targetFormat" />
+                                                    <button type="submit" class="cc-btn cc-btn-ghost">Re-run</button>
+                                                </form>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="cc-btn cc-btn-ghost"
+                                                    data-history-rerun
+                                                    data-file-id="@entry.FileId"
+                                                    data-operation="@entry.Operation"
+                                                    data-parameters="@entry.ParametersJson"
+                                                    data-run-url="@Url.Action("Run", "Files")"
+                                                    data-next-url="@Url.Action("Index", "Files", new { id = entry.FileId })">
+                                                Re-run
+                                            </button>
+                                        }
+                                    }
+
+                                    <partial name="_ConvertMenu" model="entry.FileId" />
+                                </div>
                             </td>
                         </tr>
                     }
@@ -148,6 +220,68 @@
                 });
 
                 if (empty) empty.hidden = visible !== 0;
+            });
+        })();
+
+        (() => {
+            const buttons = [...document.querySelectorAll("[data-history-rerun]")];
+            const errorBox = document.querySelector("[data-history-error]");
+            const tokenField = document.querySelector("input[name='__RequestVerificationToken']");
+
+            const showError = message => {
+                if (!errorBox) return;
+                errorBox.textContent = message;
+                errorBox.hidden = false;
+            };
+
+            buttons.forEach(button => {
+                button.addEventListener("click", async () => {
+                    let parameters = {};
+                    try {
+                        parameters = JSON.parse(button.dataset.parameters || "{}");
+                    } catch {
+                        parameters = {};
+                    }
+
+                    if (errorBox) errorBox.hidden = true;
+                    button.disabled = true;
+
+                    try {
+                        const response = await fetch(button.dataset.runUrl, {
+                            method: "POST",
+                            credentials: "same-origin",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json",
+                                "RequestVerificationToken": tokenField ? tokenField.value : ""
+                            },
+                            body: JSON.stringify({
+                                fileId: Number(button.dataset.fileId),
+                                operation: button.dataset.operation,
+                                parameters
+                            })
+                        });
+
+                        if (response.status === 202) {
+                            window.location.href = button.dataset.nextUrl;
+                            return;
+                        }
+
+                        let message = "The run could not be started.";
+                        try {
+                            const body = await response.json();
+                            if (body && body.error) message = body.error;
+                        } catch {
+                            // Keep the default message.
+                        }
+
+                        showError(message);
+                    } catch {
+                        showError("The run could not be started.");
+                    }
+
+                    button.disabled = false;
+                });
             });
         })();
     </script>

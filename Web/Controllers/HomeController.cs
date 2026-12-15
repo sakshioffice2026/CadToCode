@@ -15,7 +15,9 @@ public class HomeController : Controller
     [HttpGet]
     public IActionResult Index()
     {
-        return RedirectToAction("Login", "Account");
+        return User.Identity?.IsAuthenticated == true
+     ? View()
+     : RedirectToAction("Login", "Account");
     }
 
     [HttpGet]
@@ -38,6 +40,6 @@ public class HomeController : Controller
     [HttpGet]
     public IActionResult Dashboard()
     {
-        return View("CadDashboard");
+        return RedirectToAction(nameof(Index));
     }
 }

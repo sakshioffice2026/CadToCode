@@ -1,6 +1,6 @@
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
-    var isDxfProcessing = string.Equals(controller, "DxfProcessing", StringComparison.OrdinalIgnoreCase);
+    var isHome = string.Equals(controller, "Home", StringComparison.OrdinalIgnoreCase);
     var isViewer = string.Equals(controller, "Viewer", StringComparison.OrdinalIgnoreCase);
     var isConvert = string.Equals(controller, "Convert", StringComparison.OrdinalIgnoreCase);
     var isHistory = string.Equals(controller, "History", StringComparison.OrdinalIgnoreCase);
@@ -16,27 +16,19 @@
 
 
 <aside class="cc-sidebar" aria-label="Main navigation">
+    <a class="cc-brand" asp-controller="Home" asp-action="Dashboard">
+        <span class="cc-brand-mark" aria-hidden="true">L</span>
+        Linework
+    </a>
     <nav>
         <ul class="cc-nav">
             <li>
-                <a class="cc-nav-link @(isDxfProcessing ? "active" : string.Empty)"
-                   asp-controller="DxfProcessing"
-                   asp-action="Index"
-                   aria-current="@(isDxfProcessing ? "page" : null)">
-                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21z" /><path d="M7 11l2 2M10 8l2 2M13 5l2 2" /></svg>
-                    Manufacturing Drawings
-                </a>
-            </li>
-            <li>
-                <a class="cc-nav-link @(string.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase) ? "active" : string.Empty)"
-                   asp-controller="Account"
-                   asp-action="Profile"
-                   aria-current="@(string.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase) ? "page" : null)">
-                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
-                    </svg>
-                    My Profile
+                <a class="cc-nav-link @(isHome ? "active" : string.Empty)"
+                   asp-controller="Home"
+                   asp-action="Dashboard"
+                   aria-current="@(isHome ? "page" : null)">
+                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8" /><path d="M5 10v11h14V10" /></svg>
+                    Home
                 </a>
             </li>
             <li>
@@ -46,6 +38,18 @@
                    aria-current="@(isFiles ? "page" : null)">
                     <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></svg>
                     Files
+                </a>
+            </li>
+            <li>
+                <a class="cc-nav-link @(isViewer ? "active" : string.Empty)"
+                   asp-controller="Viewer"
+                   asp-action="Index"
+                   aria-current="@(isViewer ? "page" : null)">
+                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    Viewer
                 </a>
             </li>
             <li>
@@ -72,6 +76,18 @@
                     History
                 </a>
             </li>
+            <li>
+                <a class="cc-nav-link @(isAccount ? "active" : string.Empty)"
+                   asp-controller="Account"
+                   asp-action="Profile"
+                   aria-current="@(isAccount ? "page" : null)">
+                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+                    </svg>
+                    Account
+                </a>
+            </li>
         </ul>
     </nav>
 
@@ -81,6 +97,6 @@
                 Sign out
             </button>
         </form>
-     
+
     </div>
 </aside>
