@@ -22,6 +22,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<GeneratedDrawing> GeneratedDrawings => Set<GeneratedDrawing>();
     public DbSet<PartRule> PartRules => Set<PartRule>();
     public DbSet<FabricationRule> FabricationRules => Set<FabricationRule>();
+    public DbSet<FileRecord> FileRecords => Set<FileRecord>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -88,5 +89,16 @@ public class ApplicationDbContext : DbContext
             .WithMany(j => j.Drawings)
             .HasForeignKey(g => g.JobId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<FileRecord>(entity =>
+        {
+            entity.HasIndex(f => f.UploadedByUserId);
+            entity.HasIndex(f => f.UploadedAt);
+
+            entity.HasOne(f => f.UploadedBy)
+                .WithMany()
+                .HasForeignKey(f => f.UploadedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }

@@ -19,7 +19,7 @@ public class User
     public string PasswordHash { get; set; } = string.Empty;
 
     [Required, MaxLength(20), Column("Role")]
-    public string Role { get; set; } = "User";
+    public string Role { get; set; } = "Operator";
 
     [Column("IsActive")]
     public bool IsActive { get; set; } = true;

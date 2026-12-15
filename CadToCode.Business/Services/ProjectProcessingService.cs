@@ -49,6 +49,10 @@ public class ProjectProcessingService : IProjectProcessingService
         }
 
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        if (extension is ".dwg" or ".pdf")
+        {
+            return new UploadResultDto { Success = false, ErrorMessage = "DWG and PDF files are uploaded from the Files page." };
+        }
         var fileType = extension == ".dxf" ? SourceFileType.Dxf : SourceFileType.Image;
 
         string storedPath;

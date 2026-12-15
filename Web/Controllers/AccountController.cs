@@ -133,7 +133,7 @@ public class AccountController : Controller
         {
             UserName = userName,
             Email = email,
-            Role = "User",
+            Role = "Operator",
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };

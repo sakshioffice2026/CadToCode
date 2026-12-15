@@ -24,4 +24,8 @@
 		<ProjectReference Include="..\CadToCode.LLM\CadToCode.LLM.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <Folder Include="Operations\" />
+	</ItemGroup>
+
 </Project>

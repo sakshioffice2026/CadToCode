@@ -1,0 +1,185 @@
+@model Web.Models.FilesViewModel
+@{
+    ViewData["Title"] = "Files";
+    var current = Model.Current;
+    var isImage = current?.Kind == "Image";
+    var units = new[] { "Millimeter", "Centimeter", "Meter", "Inch", "Foot" };
+
+    string Size(long bytes) => bytes >= 1024 * 1024
+        ? $"{bytes / 1024d / 1024d:0.0} MB"
+        : $"{Math.Max(1, bytes / 1024)} KB";
+}
+
+<div class="cc-topbar">
+    <div>
+        <h1 class="cc-page-title">Files</h1>
+        <p class="cc-page-meta">DXF, DWG, image or PDF. The type is read from the file content.</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="cc-alert cc-alert-error" role="alert">@Model.ErrorMessage</div>
+}
+@if (!string.IsNullOrEmpty(Model.SuccessMessage))
+{
+    <div class="cc-alert cc-alert-success" role="status">@Model.SuccessMessage</div>
+}
+
+@if (Model.CanUpload)
+{
+    <form asp-controller="Files" asp-action="Upload" method="post" enctype="multipart/form-data"
+          data-files-upload data-max-mb="@Model.MaxFileSizeMb">
+        <label class="cc-files-drop" data-files-drop>
+            <input type="file" name="file" accept="@Model.AcceptAttribute" data-files-input required />
+            <strong>Drop a file here, or browse</strong>
+            <span class="cc-page-meta">Up to @Model.MaxFileSizeMb MB, one file at a time.</span>
+            <span class="cc-files-name" data-files-name hidden></span>
+        </label>
+        <div class="cc-files-actions">
+            <button type="submit" class="cc-btn cc-btn-primary" data-files-submit>Upload</button>
+        </div>
+    </form>
+}
+else
+{
+    <div class="cc-alert cc-alert-note">Your role is view only.</div>
+}
+
+@if (current is not null)
+{
+    <section class="cc-panel cc-files-panel">
+        <div class="cc-panel-header">
+            <h2 class="cc-panel-title">@current.FileName</h2>
+            <span class="cc-chip @(current.IsVerified ? "cc-files-ok" : "cc-files-warn")">
+                @(current.IsVerified ? "Verified" : "Unverified")
+            </span>
+        </div>
+
+        <dl class="cc-files-summary">
+            <div><dt>Type</dt><dd>@current.TypeLabel</dd></div>
+            <div><dt>Entities</dt><dd>@(current.EntityCount?.ToString("N0") ?? "-")</dd></div>
+            <div><dt>Layers</dt><dd>@(current.LayerCount?.ToString("N0") ?? "-")</dd></div>
+            <div>
+                <dt>Size</dt>
+                <dd>
+                    @if (current.Width is not null && current.Height is not null)
+                    {
+                        <span>@current.Width.Value.ToString("0.##") x @current.Height.Value.ToString("0.##") @(isImage ? "px" : "units")</span>
+                    }
+                    <span class="cc-page-meta">@Size(current.FileSizeBytes)</span>
+                </dd>
+            </div>
+        </dl>
+
+        @foreach (var warning in current.Warnings)
+        {
+            <div class="cc-alert cc-alert-note">@warning</div>
+        }
+
+        @if (current.IsUnitsConfirmed)
+        {
+            <p>
+                <span class="cc-chip cc-files-ok">
+                    Confirmed: @(isImage ? $"{current.ScaleFactor:0.######} mm per pixel" : $"{current.ConfirmedUnit}, scale {current.ScaleFactor:0.######}")
+                </span>
+            </p>
+        }
+
+        @if (Model.CanUpload)
+        {
+            <form asp-controller="Files" asp-action="Confirm" method="post" data-files-confirm data-image="@(isImage ? "true" : "false")">
+                <input type="hidden" name="Confirmation.FileId" value="@current.Id" />
+
+                @if (isImage)
+                {
+                    <input type="hidden" name="Confirmation.Unit" value="Millimeter" />
+                    <input type="hidden" name="Confirmation.ScaleFactor" value="1" />
+
+                    <p class="cc-page-meta">Pick two points on the image for each known dimension, then enter its length in mm.</p>
+
+                    <div class="cc-files-preview" data-files-preview>
+                        <img src="@Url.Action("Preview", "Files", new { id = current.Id })" alt="Preview of @current.FileName" data-files-image />
+                        <svg data-files-overlay aria-hidden="true"></svg>
+                    </div>
+
+                    @for (var i = 0; i < 2; i++)
+                    {
+                        <div class="cc-files-dimension" data-files-dimension="@i">
+                            <button type="button" class="cc-btn cc-btn-ghost" data-files-pick>Pick points @(i + 1)</button>
+                            <span class="cc-page-meta" data-files-pixels>Not picked</span>
+                            <input type="hidden" name="Confirmation.KnownDimensions[@i].PixelLength" data-files-pixel-input />
+                            <label>
+                                Length (mm)
+                                <input type="number" class="cc-inline-input" name="Confirmation.KnownDimensions[@i].LengthMm"
+                                       min="0.000001" step="any" data-files-mm />
+                            </label>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="cc-files-units">
+                        <label>
+                            Units
+                            <select class="cc-inline-input" name="Confirmation.Unit">
+                                @foreach (var unit in units)
+                                {
+                                    <option value="@unit" selected="@(unit == Model.Confirmation.Unit)">@unit</option>
+                                }
+                            </select>
+                        </label>
+                        <label>
+                            Scale factor
+                            <input type="number" class="cc-inline-input" name="Confirmation.ScaleFactor"
+                                   value="@Model.Confirmation.ScaleFactor.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)"
+                                   min="0.000001" step="any" required />
+                        </label>
+                    </div>
+                }
+
+                <div class="cc-files-actions">
+                    <button type="submit" class="cc-btn cc-btn-primary">
+                        @(current.IsUnitsConfirmed ? "Update units and scale" : "Confirm units and scale")
+                    </button>
+                </div>
+            </form>
+        }
+    </section>
+}
+
+<section class="cc-panel cc-files-panel">
+    <div class="cc-panel-header">
+        <h2 class="cc-panel-title">Recent files</h2>
+    </div>
+
+    @if (Model.Recent.Count == 0)
+    {
+        <div class="cc-empty">
+            <p class="cc-empty-title">No files yet</p>
+        </div>
+    }
+    else
+    {
+        <table class="cc-stats-table">
+            <thead>
+                <tr><th>File</th><th>Type</th><th>Size</th><th>Units</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Recent)
+                {
+                    <tr>
+                        <td><a asp-controller="Files" asp-action="Index" asp-route-id="@item.Id">@item.FileName</a></td>
+                        <td>@item.TypeLabel</td>
+                        <td>@Size(item.FileSizeBytes)</td>
+                        <td>@(item.IsUnitsConfirmed ? "Confirmed" : "Not confirmed")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/js/files.js" asp-append-version="true"></script>
+}

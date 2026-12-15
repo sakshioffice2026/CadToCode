@@ -3,6 +3,7 @@ using CadToCode.Business.Interfaces;
 using CadToCode.Business.Sandbox;
 using CadToCode.Business.Services;
 using CadToCode.Business.Services.Fabrication;
+using CadToCode.Business.Services.Files;
 using CadToCode.Core;
 using CadToCode.Core.Calculators;
 using CadToCode.Core.Rules;
@@ -58,7 +59,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.Configure<ZooOptions>(builder.Configuration.GetSection(ZooOptions.SectionName));
 builder.Services.AddScoped<IZooGenerationRepository, ZooGenerationRepository>();
 builder.Services.AddHttpClient<IZooTextToCadService, ZooTextToCadService>();
-
+builder.Services.Configure<ConverterOptions>(builder.Configuration.GetSection(ConverterOptions.SectionName));
 builder.Services.Configure<UploadOptions>(builder.Configuration.GetSection(UploadOptions.SectionName));
 builder.Services.PostConfigure<UploadOptions>(options =>
 {
@@ -109,6 +110,8 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddSingleton<IFileStorageService, FileStorageService>();
 builder.Services.AddSingleton<IDxfCompatibilityService, DxfCompatibilityService>();
 builder.Services.AddSingleton<IGeometryExtractor, DxfGeometryExtractor>();
+builder.Services.AddScoped<IFileInspector, FileInspector>();
+builder.Services.AddSingleton<IUnitResolver, UnitResolver>();
 // Local OCR is a best-effort service. ImageGeometryExtractor falls back to visual-only
 // feature detection when Tesseract or its local eng.traineddata is unavailable.
 builder.Services.AddSingleton<IImageTextRecognizer, TesseractTextRecognizer>();

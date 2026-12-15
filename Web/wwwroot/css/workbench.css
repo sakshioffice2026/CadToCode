@@ -1065,3 +1065,109 @@ dialog.cc-modal {
 #fabSection #fabZipBtn {
     text-decoration: none;
 }
+
+/* Files page */
+.cc-files-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 2rem;
+    border: 1px dashed var(--cc-line-strong);
+    border-radius: var(--cc-radius);
+    background: var(--cc-surface-sunken);
+    text-align: center;
+    cursor: pointer;
+}
+
+    .cc-files-drop.is-dragging,
+    .cc-files-drop:focus-within {
+        border-color: var(--cc-accent);
+    }
+
+    .cc-files-drop input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+    }
+
+.cc-files-name {
+    font-family: var(--cc-font-mono);
+}
+
+.cc-files-actions {
+    margin-top: 0.75rem;
+}
+
+.cc-files-panel {
+    margin-top: 1.25rem;
+    padding: 1.25rem;
+}
+
+.cc-files-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.75rem;
+}
+
+    .cc-files-summary > div {
+        padding: 0.75rem;
+        border: 1px solid var(--cc-line);
+        border-radius: var(--cc-radius-sm);
+        background: var(--cc-surface-raised);
+    }
+
+    .cc-files-summary dt {
+        color: var(--cc-ink-faint);
+        font-weight: 400;
+    }
+
+    .cc-files-summary dd {
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+    }
+
+.cc-files-ok {
+    color: var(--cc-ok);
+}
+
+.cc-files-warn {
+    color: var(--cc-warn);
+}
+
+.cc-files-units,
+.cc-files-dimension {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.75rem;
+}
+
+.cc-files-preview {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+}
+
+    .cc-files-preview img {
+        display: block;
+        max-width: 100%;
+    }
+
+    .cc-files-preview svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        fill: var(--cc-accent);
+        stroke: var(--cc-accent);
+    }
+
+    .cc-files-preview line {
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+    }
