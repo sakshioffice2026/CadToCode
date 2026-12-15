@@ -68,6 +68,7 @@
                         <th>Status</th>
                         <th>Trust</th>
                         <th>Output</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody data-history-rows>
@@ -112,6 +113,9 @@
                                 </span>
                             </td>
                             <td>@(entry.HasOutput ? "Available" : "—")</td>
+                            <td>
+                                <partial name="_ConvertMenu" model="entry.FileId" />
+                            </td>
                         </tr>
                     }
                 </tbody>

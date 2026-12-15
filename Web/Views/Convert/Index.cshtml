@@ -122,6 +122,66 @@
     }
 </section>
 
+@if (Model.ActiveRunId is not null && !string.IsNullOrWhiteSpace(Model.StatusUrl))
+{
+    <section class="cc-panel cc-files-panel"
+             data-convert-run
+             data-run-id="@Model.ActiveRunId"
+             data-status-url="@Model.StatusUrl"
+             data-cancel-url="@Model.CancelUrl">
+        <div class="cc-panel-header">
+            <h2 class="cc-panel-title">Conversion</h2>
+            <span class="cc-chip" data-convert-trust hidden></span>
+        </div>
+
+        <p class="cc-page-meta"
+           data-convert-status
+           role="status"
+           aria-live="polite">
+            Queued...
+        </p>
+
+        <div data-convert-run-error
+             class="cc-alert cc-alert-error"
+             role="alert"
+             hidden>
+        </div>
+
+        <div class="cc-files-actions">
+            <button type="button"
+                    class="cc-btn cc-btn-ghost"
+                    data-convert-cancel>
+                Cancel conversion
+            </button>
+        </div>
+
+        <div data-convert-result hidden>
+            <p data-convert-summary></p>
+
+            <dl class="cc-files-summary">
+                <dt>Source entities</dt>
+                <dd data-convert-source-count></dd>
+                <dt>Output entities</dt>
+                <dd data-convert-output-count></dd>
+                <dt>Dropped entities</dt>
+                <dd data-convert-dropped-count></dd>
+                <dt>Largest deviation</dt>
+                <dd data-convert-deviation></dd>
+                <dt data-convert-scale-label hidden>Scale error</dt>
+                <dd data-convert-scale hidden></dd>
+            </dl>
+
+            <div data-convert-warnings></div>
+            <ul class="cc-page-meta" data-convert-unsupported></ul>
+
+            <div class="cc-files-actions">
+                <a class="cc-btn cc-btn-primary" data-convert-download hidden>Download</a>
+                <a class="cc-btn cc-btn-ghost" data-convert-viewer hidden>Open in viewer</a>
+            </div>
+        </div>
+    </section>
+}
+
 @section Scripts {
     <script src="~/js/convert.js" asp-append-version="true"></script>
 }

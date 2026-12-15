@@ -18,6 +18,12 @@ public class ConvertViewModel
     public string? ErrorMessage { get; set; }
 
     public string? SuccessMessage { get; set; }
+
+    public int? ActiveRunId { get; set; }
+
+    public string? StatusUrl { get; set; }
+
+    public string? CancelUrl { get; set; }
 }
 
 public class ConversionTargetViewModel

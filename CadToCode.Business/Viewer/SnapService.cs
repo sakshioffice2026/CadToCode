@@ -72,22 +72,42 @@ public sealed class SnapService
 
                 case CircleEntity circle:
                     AddCircle(circle, cursor, tolerance, modes, candidates);
+
+                    if (modes.HasFlag(SnapModes.Intersection))
+                    {
+                        AddCircleSegments(circle, segments);
+                    }
+
+                    break;
+
+                case PolylineEntity polyline:
+                    foreach (var part in ExpandPolyline(polyline))
+                    {
+                        if (part is LineEntity partLine)
+                        {
+                            AddLine(partLine, cursor, tolerance, modes, candidates, segments);
+                        }
+                        else if (part is ArcEntity partArc)
+                        {
+                            AddArc(partArc, cursor, tolerance, modes, candidates, segments);
+                        }
+                    }
+
                     break;
             }
-        }
 
-        if (modes.HasFlag(SnapModes.Intersection))
-        {
-            AddIntersections(segments, cursor, tolerance, candidates);
-        }
+            if (modes.HasFlag(SnapModes.Intersection))
+            {
+                AddIntersections(segments, cursor, tolerance, candidates);
+            }
 
-        return candidates
-            .Where(candidate => candidate.Distance <= tolerance)
-            .OrderBy(candidate => candidate.Distance)
-            .ThenBy(candidate => Priority(candidate.Kind))
-            .FirstOrDefault();
+            return candidates
+                .Where(candidate => candidate.Distance <= tolerance)
+                .OrderBy(candidate => candidate.Distance)
+                .ThenBy(candidate => Priority(candidate.Kind))
+                .FirstOrDefault();
+        }
     }
-
     private static void AddLine(
         LineEntity line,
         Point2 cursor,
@@ -176,7 +196,79 @@ public sealed class SnapService
             }
         }
     }
+    private static void AddCircleSegments(
+    CircleEntity circle,
+    ICollection<Segment> segments)
+    {
+        const int count = 72;
 
+        if (!double.IsFinite(circle.Radius) || circle.Radius <= 0)
+        {
+            return;
+        }
+
+        var previous = new Point2(circle.Center.X + circle.Radius, circle.Center.Y);
+
+        for (var i = 1; i <= count; i++)
+        {
+            var angle = Math.PI * 2d * i / count;
+            var next = new Point2(
+                circle.Center.X + circle.Radius * Math.Cos(angle),
+                circle.Center.Y + circle.Radius * Math.Sin(angle));
+
+            segments.Add(new Segment(previous, next, circle.Layer));
+            previous = next;
+        }
+    }
+
+    private static IEnumerable<CadEntity> ExpandPolyline(PolylineEntity polyline)
+    {
+        var vertices = polyline.Vertices;
+        var count = vertices.Count;
+
+        if (count < 2)
+        {
+            yield break;
+        }
+
+        var last = polyline.IsClosed ? count : count - 1;
+
+        for (var i = 0; i < last; i++)
+        {
+            var current = vertices[i];
+            var next = vertices[(i + 1) % count];
+
+            if (Math.Abs(current.Bulge) < 1e-9)
+            {
+                yield return new LineEntity(polyline.Layer, current.Point, next.Point);
+                continue;
+            }
+
+            var dx = next.Point.X - current.Point.X;
+            var dy = next.Point.Y - current.Point.Y;
+            var chord = Math.Sqrt(dx * dx + dy * dy);
+
+            if (chord < 1e-12)
+            {
+                continue;
+            }
+
+            var sweep = 4d * Math.Atan(current.Bulge);
+            var offset = chord * (1d - current.Bulge * current.Bulge)
+                         / (4d * current.Bulge);
+
+            var center = new Point2(
+                (current.Point.X + next.Point.X) / 2d - dy / chord * offset,
+                (current.Point.Y + next.Point.Y) / 2d + dx / chord * offset);
+
+            var radius = center.DistanceTo(current.Point);
+            var start = Math.Atan2(
+                current.Point.Y - center.Y,
+                current.Point.X - center.X);
+
+            yield return new ArcEntity(polyline.Layer, center, radius, start, sweep);
+        }
+    }
     private static void AddCircle(
         CircleEntity circle,
         Point2 cursor,

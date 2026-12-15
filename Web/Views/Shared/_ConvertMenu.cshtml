@@ -1,17 +1,11 @@
-﻿@{
-    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
-    var isConvert = string.Equals(controller, "Convert", StringComparison.OrdinalIgnoreCase);
-}
+﻿@model int
 
-<li>
-    <a class="cc-nav-link @(isConvert ? "active" : string.Empty)"
-       asp-controller="Convert"
+@if (User.IsInRole("Operator"))
+{
+    <a class="cc-btn cc-btn-ghost"
+       asp-controller="@(Model > 0 ? "Convert" : "Files")"
        asp-action="Index"
-       aria-current="@(isConvert ? "page" : null)">
-        <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 7h16M4 17h16" />
-            <path d="m14 3 4 4-4 4M10 13l-4 4 4 4" />
-        </svg>
-        Convert
+       asp-route-fileId="@(Model > 0 ? Model : (int?)null)">
+        Convert to
     </a>
-</li>
+}

@@ -9,6 +9,7 @@ using CadToCode.Business.Sandbox;
 using CadToCode.Business.Services;
 using CadToCode.Business.Services.Fabrication;
 using CadToCode.Business.Services.Files;
+using CadToCode.Business.Viewer;
 using CadToCode.Core;
 using CadToCode.Core.Calculators;
 using CadToCode.Core.Rules;
@@ -194,6 +195,8 @@ foreach (var converterType in typeof(IFormatConverter).Assembly.GetTypes()
     builder.Services.AddScoped(typeof(IFormatConverter), converterType);
 }
 
+// Linework viewer. Keeps the last loaded drawings for viewport and snap queries.
+builder.Services.AddSingleton<ViewerSessionCache>();
 builder.Services.AddScoped<IConverterRegistry, ConverterRegistry>();
 var app = builder.Build();
 

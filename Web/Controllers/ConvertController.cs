@@ -44,6 +44,7 @@ public sealed class ConvertController : Controller
     [Authorize(Roles = OperatorRole)]
     public async Task<IActionResult> Index(
         int fileId,
+        int? runId,
         CancellationToken cancellationToken)
     {
         if (fileId <= 0)
@@ -84,6 +85,29 @@ public sealed class ConvertController : Controller
             SuccessMessage = TempData["ConvertSuccess"] as string
         };
 
+        if (runId is > 0)
+        {
+            var run = await _unitOfWork.OperationRuns.GetByIdAsync(
+                runId.Value,
+                userId.Value,
+                cancellationToken);
+
+            if (run is not null
+                && run.FileRecordId == file.Id
+                && run.Operation == ConversionOperation)
+            {
+                model.ActiveRunId = run.Id;
+                model.StatusUrl = Url.Action(
+                    "Status",
+                    "Files",
+                    new { runId = run.Id });
+                model.CancelUrl = Url.Action(
+                    "Cancel",
+                    "Files",
+                    new { runId = run.Id });
+            }
+        }
+
         return View(model);
     }
 
@@ -91,9 +115,9 @@ public sealed class ConvertController : Controller
     [Authorize(Roles = OperatorRole)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Start(
-        int fileId,
-        string? targetFormat,
-        CancellationToken cancellationToken)
+    int fileId,
+    string? targetFormat,
+    CancellationToken cancellationToken)
     {
         if (fileId <= 0)
         {
@@ -222,14 +246,12 @@ public sealed class ConvertController : Controller
                 fileId);
         }
 
-        TempData["ConvertSuccess"] =
-            "Conversion queued. You can monitor its progress in the file operations.";
+        TempData["ConvertSuccess"] = "Conversion queued.";
 
         return RedirectToAction(
             nameof(Index),
-            new { fileId });
+            new { fileId, runId = run.Id });
     }
-
     private IActionResult Fail(string message, int fileId)
     {
         TempData["ConvertError"] = message;

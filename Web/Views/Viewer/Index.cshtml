@@ -12,6 +12,7 @@
     <div class="cc-files-actions">
         <a asp-controller="Files" asp-action="Index" asp-route-id="@Model.FileId"
            class="cc-btn cc-btn-ghost">Back to files</a>
+        <partial name="_ConvertMenu" model="Model.FileId" />
     </div>
 </div>
 
