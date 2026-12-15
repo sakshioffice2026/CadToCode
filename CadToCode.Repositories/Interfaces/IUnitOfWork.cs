@@ -9,6 +9,9 @@ public interface IUnitOfWork : IAsyncDisposable
     ICadLibraryRepository CadLibrary { get; }
 
     IFileRecordRepository FileRecords { get; }
+
+    IOperationRunRepository OperationRuns { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     Task BeginTransactionAsync(CancellationToken cancellationToken = default);

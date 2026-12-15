@@ -16,6 +16,7 @@ public class UnitOfWork : IUnitOfWork
         Components = new DrawingComponentRepository(_context);
         CadLibrary = new CadLibraryRepository(_context);
         FileRecords = new FileRecordRepository(_context);
+        OperationRuns = new OperationRunRepository(_context);
     }
 
     public IProjectRepository Projects { get; }
@@ -25,6 +26,9 @@ public class UnitOfWork : IUnitOfWork
     public ICadLibraryRepository CadLibrary { get; }
 
     public IFileRecordRepository FileRecords { get; }
+
+    public IOperationRunRepository OperationRuns { get; }
+
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         return await _context.SaveChangesAsync(cancellationToken);

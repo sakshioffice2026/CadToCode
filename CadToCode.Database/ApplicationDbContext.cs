@@ -23,6 +23,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<PartRule> PartRules => Set<PartRule>();
     public DbSet<FabricationRule> FabricationRules => Set<FabricationRule>();
     public DbSet<FileRecord> FileRecords => Set<FileRecord>();
+    public DbSet<OperationRun> OperationRuns => Set<OperationRun>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -98,6 +99,28 @@ public class ApplicationDbContext : DbContext
             entity.HasOne(f => f.UploadedBy)
                 .WithMany()
                 .HasForeignKey(f => f.UploadedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OperationRun>(entity =>
+        {
+            entity.HasIndex(r => r.FileRecordId);
+            entity.HasIndex(r => r.RunByUserId);
+            entity.HasIndex(r => r.Status);
+            entity.HasIndex(r => r.CreatedAt);
+
+            // A sealed entry has a unique hash. Unsealed (queued or running) rows keep it null.
+            entity.HasIndex(r => r.EntryHash).IsUnique();
+
+            // History must survive: files and users with runs cannot be deleted.
+            entity.HasOne(r => r.FileRecord)
+                .WithMany()
+                .HasForeignKey(r => r.FileRecordId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.RunBy)
+                .WithMany()
+                .HasForeignKey(r => r.RunByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
