@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using CadToCode.Business.Conversion;
 using CadToCode.Business.Geometry;
 using CadToCode.Business.History;
 using CadToCode.Business.Interfaces;
@@ -8,12 +9,13 @@ using CadToCode.Business.Operations;
 using CadToCode.Database.Entities;
 using CadToCode.Database.Enums;
 using CadToCode.Models.Dtos;
+using CadToCode.Models.Enums;
 using CadToCode.Repositories.Interfaces;
 
 namespace Web.Services;
 
 /// <summary>
-/// Runs queued operations one at a time. Every run ends sealed in the hash chain,
+/// Runs queued operations and conversions one at a time. Every run ends sealed in the hash chain,
 /// whether it finished, failed, timed out or was cancelled.
 /// </summary>
 public sealed class JobRunnerService : BackgroundService
@@ -37,6 +39,7 @@ public sealed class JobRunnerService : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             int runId;
+
             try
             {
                 runId = await _queue.DequeueAsync(stoppingToken);
@@ -88,21 +91,33 @@ public sealed class JobRunnerService : BackgroundService
 
         try
         {
-            var outcome = await RunOperationAsync(services, run, token);
+            var outcome = string.Equals(run.Operation, "conversion", StringComparison.OrdinalIgnoreCase)
+                ? await RunConversionAsync(services, run, token)
+                : await RunOperationAsync(services, run, token);
+
             var result = outcome.Result;
 
-            if (result.Success && outcome.OutputBytes is { Length: > 0 } && !string.IsNullOrWhiteSpace(outcome.OutputFileName))
+            if (result.Success &&
+                outcome.OutputBytes is { Length: > 0 } &&
+                !string.IsNullOrWhiteSpace(outcome.OutputFileName))
             {
                 var storage = services.GetRequiredService<IFileStorageService>();
-                run.OutputSha256 = Convert.ToHexString(SHA256.HashData(outcome.OutputBytes)).ToLowerInvariant();
+
+                run.OutputSha256 = Convert.ToHexString(
+                    SHA256.HashData(outcome.OutputBytes)).ToLowerInvariant();
 
                 using var buffer = new MemoryStream(outcome.OutputBytes);
-                run.OutputFilePath = await storage.SaveAsync(buffer, outcome.OutputFileName!, token);
+                run.OutputFilePath = await storage.SaveAsync(
+                    buffer,
+                    outcome.OutputFileName!,
+                    token);
             }
 
-            run.TrustLevel = result.IsVerified && run.FileRecord?.TrustLevel == TrustLevel.Verified
+            run.TrustLevel = result.IsVerified &&
+                             run.FileRecord?.TrustLevel == TrustLevel.Verified
                 ? TrustLevel.Verified
                 : TrustLevel.Unverified;
+
             run.ResultJson = JsonSerializer.Serialize(result);
 
             await FinishAsync(
@@ -110,33 +125,169 @@ public sealed class JobRunnerService : BackgroundService
                 unitOfWork,
                 run,
                 result.Success ? OperationRunStatuses.Done : OperationRunStatuses.Failed,
-                result.Success ? null : result.ErrorMessage ?? "The operation failed.");
+                result.Success ? null : result.ErrorMessage ?? "The run failed.");
         }
         catch (OperationCanceledException) when (!hostToken.IsCancellationRequested)
         {
             var cancelled = _queue.IsCancelRequested(runId);
+
             await FinishAsync(
                 services,
                 unitOfWork,
                 run,
                 cancelled ? OperationRunStatuses.Cancelled : OperationRunStatuses.Failed,
-                cancelled ? "Cancelled by the user." : "The operation took too long and was stopped.");
+                cancelled
+                    ? "Cancelled by the user."
+                    : "The operation took too long and was stopped.");
         }
         catch (OperationCanceledException)
         {
-            await FinishAsync(services, unitOfWork, run, OperationRunStatuses.Failed, "The service stopped before the run finished.");
+            await FinishAsync(
+                services,
+                unitOfWork,
+                run,
+                OperationRunStatuses.Failed,
+                "The service stopped before the run finished.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Operation {Operation} failed for run {RunId}.", run.Operation, runId);
-            await FinishAsync(services, unitOfWork, run, OperationRunStatuses.Failed, "The operation failed unexpectedly.");
+            _logger.LogError(ex, "Run {RunId} ({Operation}) failed.", runId, run.Operation);
+
+            await FinishAsync(
+                services,
+                unitOfWork,
+                run,
+                OperationRunStatuses.Failed,
+                "The run failed unexpectedly.");
         }
     }
 
-    private static async Task<OperationOutcome> RunOperationAsync(IServiceProvider services, OperationRun run, CancellationToken token)
+    private static async Task<OperationOutcome> RunConversionAsync(
+        IServiceProvider services,
+        OperationRun run,
+        CancellationToken token)
+    {
+        var file = run.FileRecord;
+        if (file is null)
+        {
+            return OperationOutcome.Failed("The file for this conversion no longer exists.");
+        }
+
+        var parameters = ReadParameters(run.ParametersJson);
+
+        if (!parameters.TryGetValue("targetFormat", out var targetText) ||
+            !Enum.TryParse<TargetFormat>(targetText, true, out var target) ||
+            !Enum.IsDefined(target))
+        {
+            return OperationOutcome.Failed("The requested output format is invalid.");
+        }
+
+        var units = services.GetRequiredService<IUnitResolver>();
+        double millimetersPerUnit = 0;
+
+        if (file.Kind == FileKind.Image)
+        {
+            millimetersPerUnit = file.ScaleFactor is > 0
+                ? (double)file.ScaleFactor.Value
+                : 0;
+        }
+        else if (!string.IsNullOrWhiteSpace(file.ConfirmedUnit))
+        {
+            units.TryGetMillimetersPerUnit(file.ConfirmedUnit, out millimetersPerUnit);
+        }
+
+        var context = new ConversionContext(file, target)
+        {
+            MillimetersPerUnit = millimetersPerUnit,
+            Parameters = parameters
+        };
+
+        var registry = services.GetRequiredService<IConverterRegistry>();
+        var validationError = registry.CheckRequest(context);
+
+        if (validationError is not null)
+        {
+            return OperationOutcome.Failed(validationError);
+        }
+
+        var converter = registry.Find(file.Kind, target);
+        if (converter is null)
+        {
+            return OperationOutcome.Failed("The requested conversion is not available.");
+        }
+
+        var conversion = await converter.ConvertAsync(context, token);
+
+        if (!conversion.Success)
+        {
+            return OperationOutcome.Failed(
+                conversion.ErrorMessage ?? "The conversion failed.");
+        }
+
+        if (conversion.OutputBytes is not { Length: > 0 } ||
+            string.IsNullOrWhiteSpace(conversion.OutputFileName))
+        {
+            return OperationOutcome.Failed(
+                "The converter did not produce a valid output file.");
+        }
+
+        var result = new OperationResultDto
+        {
+            Success = true,
+            Operation = "conversion",
+            FileId = file.Id,
+            IsVerified = conversion.IsVerified,
+            Warnings = conversion.Warnings.ToList(),
+            Columns = new List<string> { "Output format", "Output file" },
+            Rows = new List<List<string>>
+            {
+                new()
+                {
+                    target.Label(),
+                    conversion.OutputFileName
+                }
+            },
+            Checks = new List<OperationCheckDto>
+            {
+                new()
+                {
+                    Name = "Conversion",
+                    Passed = true,
+                    Detail = $"Output generated as {target.Label()}."
+                },
+                new()
+                {
+                    Name = "Geometric verification",
+                    Passed = conversion.IsVerified,
+                    Detail = conversion.IsVerified
+                        ? "The converter marked this output as verified."
+                        : "This output has not been independently verified."
+                }
+            }
+        };
+
+        if (conversion.ScaleErrorPercent.HasValue)
+        {
+            result.Warnings.Add(
+                $"Estimated image scale error: {conversion.ScaleErrorPercent.Value:0.####}%.");
+        }
+
+        return new OperationOutcome
+        {
+            Result = result,
+            OutputFileName = conversion.OutputFileName,
+            OutputBytes = conversion.OutputBytes
+        };
+    }
+
+    private static async Task<OperationOutcome> RunOperationAsync(
+        IServiceProvider services,
+        OperationRun run,
+        CancellationToken token)
     {
         var registry = services.GetRequiredService<IOperationRegistry>();
         var operation = registry.Find(run.Operation);
+
         if (operation is null)
         {
             return OperationOutcome.Failed("Unknown operation.");
@@ -151,11 +302,14 @@ public sealed class JobRunnerService : BackgroundService
         var units = services.GetRequiredService<IUnitResolver>();
 
         // Images carry a scale in millimetres per pixel. Vector files carry a unit.
-        // The scale factor saved for vector files is kept on the record but is not applied to geometry here.
+        // The scale factor saved for vector files is not applied to geometry here.
         double millimetersPerUnit = 0;
+
         if (file.Kind == FileKind.Image)
         {
-            millimetersPerUnit = file.ScaleFactor is > 0 ? (double)file.ScaleFactor.Value : 0;
+            millimetersPerUnit = file.ScaleFactor is > 0
+                ? (double)file.ScaleFactor.Value
+                : 0;
         }
         else if (file.ConfirmedUnit is not null)
         {
@@ -163,10 +317,12 @@ public sealed class JobRunnerService : BackgroundService
         }
 
         CadDocument? document = null;
+
         if (file.Kind == FileKind.Dxf && millimetersPerUnit > 0)
         {
             var storage = services.GetRequiredService<IFileStorageService>();
             var stream = await storage.OpenReadAsync(file.StoredFilePath, token);
+
             if (stream is null)
             {
                 return OperationOutcome.Failed("The stored file could not be found.");
@@ -174,7 +330,9 @@ public sealed class JobRunnerService : BackgroundService
 
             await using (stream)
             {
-                var reader = new DxfDocumentReader(services.GetRequiredService<IDxfCompatibilityService>());
+                var reader = new DxfDocumentReader(
+                    services.GetRequiredService<IDxfCompatibilityService>());
+
                 document = await reader.ReadAsync(stream, millimetersPerUnit, token);
             }
         }
@@ -202,20 +360,25 @@ public sealed class JobRunnerService : BackgroundService
             Operation = run.Operation
         };
 
+        request.Parameters = ReadParameters(run.ParametersJson);
+
+        return request;
+    }
+
+    private static Dictionary<string, string> ReadParameters(string? json)
+    {
         try
         {
-            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(run.ParametersJson);
-            if (parsed is not null)
-            {
-                request.Parameters = new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
-            }
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json ?? "{}");
+
+            return parsed is null
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
         }
         catch (JsonException)
         {
-            // Bad parameters are treated as none. Required inputs are then reported by the registry.
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
-
-        return request;
     }
 
     private static async Task FinishAsync(
@@ -226,15 +389,22 @@ public sealed class JobRunnerService : BackgroundService
         string? error)
     {
         run.Status = status;
-        run.ErrorMessage = error is { Length: > 1000 } ? error[..1000] : error;
+        run.ErrorMessage = error is { Length: > 1000 }
+            ? error[..1000]
+            : error;
 
         var chain = services.GetRequiredService<IHashChainService>();
 
         await ChainLock.WaitAsync(CancellationToken.None);
+
         try
         {
-            var last = await unitOfWork.OperationRuns.GetLastSealedAsync(CancellationToken.None);
-            chain.Seal(run, last?.EntryHash ?? OperationRunStatuses.GenesisHash);
+            var last = await unitOfWork.OperationRuns.GetLastSealedAsync(
+                CancellationToken.None);
+
+            chain.Seal(
+                run,
+                last?.EntryHash ?? OperationRunStatuses.GenesisHash);
 
             unitOfWork.OperationRuns.Update(run);
             await unitOfWork.SaveChangesAsync(CancellationToken.None);

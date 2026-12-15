@@ -1,7 +1,10 @@
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
     var isDxfProcessing = string.Equals(controller, "DxfProcessing", StringComparison.OrdinalIgnoreCase);
-    var isFiles = string.Equals(controller, "Files", StringComparison.OrdinalIgnoreCase);
+    var isViewer = string.Equals(controller, "Viewer", StringComparison.OrdinalIgnoreCase);
+    var isConvert = string.Equals(controller, "Convert", StringComparison.OrdinalIgnoreCase);
+    var isHistory = string.Equals(controller, "History", StringComparison.OrdinalIgnoreCase);
+    var isAccount = string.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase);
 }
 
 <aside class="cc-sidebar" aria-label="Main navigation">
@@ -17,12 +20,48 @@
                 </a>
             </li>
             <li>
+                <a class="cc-nav-link @(string.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase) ? "active" : string.Empty)"
+                   asp-controller="Account"
+                   asp-action="Profile"
+                   aria-current="@(string.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase) ? "page" : null)">
+                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+                    </svg>
+                    My Profile
+                </a>
+            </li>
+            <li>
                 <a class="cc-nav-link @(isFiles ? "active" : string.Empty)"
                    asp-controller="Files"
                    asp-action="Index"
                    aria-current="@(isFiles ? "page" : null)">
                     <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></svg>
                     Files
+                </a>
+            </li>
+            <li>
+                <a class="cc-nav-link @(isConvert ? "active" : string.Empty)"
+                   asp-controller="Convert"
+                   asp-action="Index"
+                   aria-current="@(isConvert ? "page" : null)">
+                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7h16M4 12h10M4 17h16" />
+                        <path d="m17 9 3 3-3 3" />
+                    </svg>
+                    Convert
+                </a>
+            </li>
+            <li>
+                <a class="cc-nav-link @(isHistory ? "active" : string.Empty)"
+                   asp-controller="History"
+                   asp-action="Index"
+                   aria-current="@(isHistory ? "page" : null)">
+                    <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3 2" />
+                    </svg>
+                    History
                 </a>
             </li>
         </ul>

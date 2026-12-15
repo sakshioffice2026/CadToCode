@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using CadToCode.Business.Interfaces;
 using CadToCode.Database.Enums;
 using CadToCode.Models.Enums;
+using IxMilia.Dxf;
 using netDxf;
 using netDxf.Tables;
 using netDxf.Units;

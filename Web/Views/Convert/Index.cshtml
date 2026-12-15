@@ -1,0 +1,92 @@
+﻿@using CadToCode.Models.Enums
+@model Web.Models.ConvertViewModel
+
+@{
+    ViewData["Title"] = "Convert";
+
+    var fileId = Model?.FileId ?? (int?)ViewBag.FileId ?? 0;
+    var fileName = Model?.FileName ?? (string?)ViewBag.FileName ?? "Selected file";
+    var sourceKind = Model?.SourceKind ?? (string?)ViewBag.SourceKind ?? string.Empty;
+    var targets = Model?.Targets ?? Array.Empty<Web.Models.ConversionTargetViewModel>();
+}
+
+<div class="cc-topbar">
+    <div>
+        <h1 class="cc-page-title">Convert</h1>
+        <p class="cc-page-meta">Convert a drawing into another supported file format.</p>
+    </div>
+    <a asp-controller="Files" asp-action="Index" asp-route-id="@fileId"
+       class="cc-btn cc-btn-ghost">Back to files</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model?.ErrorMessage) ||
+     !string.IsNullOrWhiteSpace((string?)TempData["ErrorMessage"]))
+{
+    <div class="cc-alert cc-alert-error" role="alert">
+        @(Model?.ErrorMessage ?? TempData["ErrorMessage"])
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(Model?.SuccessMessage) ||
+     !string.IsNullOrWhiteSpace((string?)TempData["SuccessMessage"]))
+{
+    <div class="cc-alert cc-alert-success" role="status">
+        @(Model?.SuccessMessage ?? TempData["SuccessMessage"])
+    </div>
+}
+
+<section class="cc-panel cc-files-panel">
+    <div class="cc-panel-header">
+        <h2 class="cc-panel-title">Source file</h2>
+        <span class="cc-chip">@sourceKind</span>
+    </div>
+
+    <p><strong>@fileName</strong></p>
+
+    @if (fileId <= 0)
+    {
+        <div class="cc-alert cc-alert-error" role="alert">
+            Select a file from Files before starting a conversion.
+        </div>
+    }
+    else
+    {
+        <form asp-controller="Convert" asp-action="Start" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="fileId" value="@fileId" />
+
+            <div class="cc-files-units">
+                <label for="targetFormat">
+                    Output format
+                    <select id="targetFormat" name="targetFormat"
+                            class="cc-inline-input" required>
+                        <option value="">Choose a format</option>
+                        @foreach (var target in targets)
+                        {
+                            <option value="@target.Value"
+                                    selected="@(Model?.SelectedTarget == target.Value)">
+                                @target.Label
+                            </option>
+                        }
+                    </select>
+                </label>
+            </div>
+
+            @if (targets.Count == 0)
+            {
+                <div class="cc-alert cc-alert-note">
+                    No conversion formats are currently available for this file.
+                </div>
+            }
+
+            <div class="cc-files-actions">
+                <button type="submit" class="cc-btn cc-btn-primary"
+                        disabled="@(targets.Count == 0)">
+                    Start conversion
+                </button>
+                <a asp-controller="Files" asp-action="Index" asp-route-id="@fileId"
+                   class="cc-btn cc-btn-ghost">Cancel</a>
+            </div>
+        </form>
+    }
+</section>

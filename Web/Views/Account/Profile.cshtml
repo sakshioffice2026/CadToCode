@@ -1,0 +1,104 @@
+﻿@model Web.Models.ProfileViewModel
+
+@{
+    ViewData["Title"] = "My profile";
+}
+
+<section class="cc-topbar">
+    <div>
+        <p class="cc-auth-eyebrow">ACCOUNT</p>
+        <h1>My profile</h1>
+        <p class="cc-auth-subtitle">Manage your account details and password.</p>
+    </div>
+</section>
+
+<section class="cc-panel">
+    <div class="cc-panel-header">
+        <h2>Profile details</h2>
+    </div>
+
+    <div class="cc-panel-body">
+        @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+        {
+            <div class="cc-alert cc-alert-success" role="status">
+                @Model.SuccessMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="cc-alert cc-alert-danger" role="alert">
+                @Model.ErrorMessage
+            </div>
+        }
+
+        <form asp-controller="Account" asp-action="Profile" method="post">
+            <input asp-for="Id" type="hidden" />
+
+            <div asp-validation-summary="ModelOnly"
+                 class="cc-alert cc-alert-danger"
+                 role="alert"></div>
+
+            <div class="mb-3">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName"
+                       class="form-control"
+                       autocomplete="name" />
+                <span asp-validation-for="FullName" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email"
+                       class="form-control"
+                       type="email"
+                       autocomplete="email" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Role</label>
+                <input class="form-control"
+                       value="@Model.Role"
+                       readonly />
+            </div>
+
+            @if (Model.CreatedAtUtc.HasValue)
+            {
+                <div class="mb-3">
+                    <label class="form-label">Member since</label>
+                    <input class="form-control"
+                           value="@Model.CreatedAtUtc.Value.ToString("yyyy-MM-dd")"
+                           readonly />
+                </div>
+            }
+
+            <hr />
+
+            <h3>Change password</h3>
+            <p class="cc-auth-subtitle">
+                Leave these fields blank to keep your current password.
+            </p>
+
+            <div class="mb-3">
+                <label asp-for="NewPassword" class="form-label"></label>
+                <input asp-for="NewPassword"
+                       class="form-control"
+                       autocomplete="new-password" />
+                <span asp-validation-for="NewPassword" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="ConfirmNewPassword" class="form-label"></label>
+                <input asp-for="ConfirmNewPassword"
+                       class="form-control"
+                       autocomplete="new-password" />
+                <span asp-validation-for="ConfirmNewPassword" class="text-danger"></span>
+            </div>
+
+            <button type="submit" class="cc-btn cc-btn-primary">
+                Save changes
+            </button>
+        </form>
+    </div>
+</section>

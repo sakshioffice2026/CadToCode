@@ -1,0 +1,17 @@
+﻿@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var isConvert = string.Equals(controller, "Convert", StringComparison.OrdinalIgnoreCase);
+}
+
+<li>
+    <a class="cc-nav-link @(isConvert ? "active" : string.Empty)"
+       asp-controller="Convert"
+       asp-action="Index"
+       aria-current="@(isConvert ? "page" : null)">
+        <svg class="cc-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16M4 17h16" />
+            <path d="m14 3 4 4-4 4M10 13l-4 4 4 4" />
+        </svg>
+        Convert
+    </a>
+</li>

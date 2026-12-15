@@ -147,7 +147,88 @@ public class AccountController : Controller
 
         return RedirectToAction("Index", "DxfProcessing");
     }
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> Profile()
+    {
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
+        if (!int.TryParse(userIdValue, out var userId))
+            return Forbid();
+
+        var user = await _users.GetByIdAsync(userId);
+
+        if (user is null || !user.IsActive)
+            return NotFound();
+
+        return View(new ProfileViewModel
+        {
+            Id = user.Id,
+            FullName = user.UserName,
+            Email = user.Email,
+            Role = user.Role,
+            CreatedAtUtc = user.CreatedAt
+        });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Profile(ProfileViewModel model)
+    {
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdValue, out var userId))
+            return Forbid();
+
+        var user = await _users.GetByIdAsync(userId);
+
+        if (user is null || !user.IsActive)
+            return NotFound();
+
+        if (model.Id != user.Id)
+            return Forbid();
+
+        model.FullName = model.FullName.Trim();
+        model.Email = model.Email.Trim().ToLowerInvariant();
+
+        if (!ModelState.IsValid)
+        {
+            model.Role = user.Role;
+            model.CreatedAtUtc = user.CreatedAt;
+            return View(model);
+        }
+
+        if (!string.Equals(user.Email, model.Email, StringComparison.OrdinalIgnoreCase)
+            && await _users.EmailExistsAsync(model.Email))
+        {
+            ModelState.AddModelError(
+                nameof(model.Email),
+                "An account with this email address already exists.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            model.Role = user.Role;
+            model.CreatedAtUtc = user.CreatedAt;
+            return View(model);
+        }
+
+        user.UserName = model.FullName;
+        user.Email = model.Email;
+
+        if (!string.IsNullOrWhiteSpace(model.NewPassword))
+        {
+            user.PasswordHash = _passwordHasher.HashPassword(
+                user,
+                model.NewPassword);
+        }
+
+        await _users.UpdateAsync(user);
+        await SignInUserAsync(user, isPersistent: false);
+
+        return RedirectToAction(nameof(Profile));
+    }
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]

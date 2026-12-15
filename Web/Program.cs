@@ -182,7 +182,7 @@ builder.Services.AddScoped<IOperationRegistry, OperationRegistry>();
 builder.Services.AddScoped<IHashChainService, HashChainService>();
 builder.Services.AddSingleton<IJobQueue, JobQueue>();
 builder.Services.AddHostedService<JobRunnerService>();
-builder.Services.AddHostedService<JobRunnerService>();
+
 
 // Linework conversion. Every IFormatConverter in the Business assembly is registered here,
 // so a new converter needs no change to this file.

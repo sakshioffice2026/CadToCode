@@ -1,0 +1,150 @@
+﻿@model Web.Models.HistoryViewModel
+@{
+    ViewData["Title"] = "History";
+}
+
+<div class="cc-topbar">
+    <div>
+        <h1 class="cc-page-title">Operation history</h1>
+        <p class="cc-page-meta">A record of drawing operations, conversion runs and verification status.</p>
+    </div>
+</div>
+
+<section class="cc-panel cc-files-panel cc-history">
+    <div class="cc-panel-header">
+        <div>
+            <h2 class="cc-panel-title">Audit chain integrity</h2>
+            <p class="cc-page-meta">
+                @Model.Integrity.CheckedEntries entries checked
+            </p>
+        </div>
+        <span class="cc-status @(Model.Integrity.IsIntact ? "cc-status-ok" : "cc-status-bad")">
+            @(Model.Integrity.IsIntact ? "Chain intact" : "Chain broken")
+        </span>
+    </div>
+
+    <p class="cc-page-meta">
+        @Model.Integrity.Message
+    </p>
+
+    @if (!Model.Integrity.IsIntact && Model.Integrity.FirstBrokenEntryId.HasValue)
+    {
+        <div class="cc-alert cc-alert-error" role="alert">
+            The first detected integrity issue is at run #@Model.Integrity.FirstBrokenEntryId.
+        </div>
+    }
+</section>
+
+<section class="cc-panel cc-files-panel cc-history">
+    <div class="cc-panel-header">
+        <h2 class="cc-panel-title">Recent activity</h2>
+        <input type="search"
+               class="cc-history-search"
+               placeholder="Search files or operations"
+               aria-label="Search history"
+               data-history-search />
+    </div>
+
+    @if (Model.Entries.Count == 0)
+    {
+        <div class="cc-history-empty">
+            <h2>No activity yet</h2>
+            <p>Uploaded files and completed operations will appear here.</p>
+            <a asp-controller="Files" asp-action="Index" class="cc-btn cc-btn-primary">
+                Open files
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="cc-stats-table cc-history-table">
+                <thead>
+                    <tr>
+                        <th>Run</th>
+                        <th>File</th>
+                        <th>Operation</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Trust</th>
+                        <th>Output</th>
+                    </tr>
+                </thead>
+                <tbody data-history-rows>
+                    @foreach (var entry in Model.Entries)
+                    {
+                        var statusClass = entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)
+                        ? "cc-status-ok"
+                        : entry.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
+                        || entry.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)
+                        ? "cc-status-bad"
+                        : "cc-status-warn";
+
+                        <tr data-history-entry
+                            data-search="@($"{entry.FileName} {entry.Operation} {entry.Status} {entry.Id}".ToLowerInvariant())">
+                            <td>#@entry.Id</td>
+                            <td>
+                                <a class="cc-history-name"
+                                   asp-controller="Files"
+                                   asp-action="Index"
+                                   asp-route-id="@entry.FileId">
+                                    @entry.FileName
+                                </a>
+                                @if (!string.IsNullOrWhiteSpace(entry.ErrorMessage))
+                                {
+                                    <span class="cc-history-error" title="@entry.ErrorMessage">
+                                        @entry.ErrorMessage
+                                    </span>
+                                }
+                            </td>
+                            <td>@entry.Operation</td>
+                            <td>
+                                <time datetime="@entry.CreatedAtUtc.ToString("O")">
+                                    @entry.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                                </time>
+                            </td>
+                            <td>
+                                <span class="cc-status @statusClass">@entry.Status</span>
+                            </td>
+                            <td>
+                                <span class="cc-status @(entry.IsVerified ? "cc-status-ok" : "cc-status-warn")">
+                                    @(entry.IsVerified ? "Verified" : "Unverified")
+                                </span>
+                            </td>
+                            <td>@(entry.HasOutput ? "Available" : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <p class="cc-history-noresults" data-history-empty hidden>
+            No matching history entries.
+        </p>
+    }
+</section>
+
+@section Scripts {
+    <script>
+        (() => {
+            const search = document.querySelector("[data-history-search]");
+            const rows = [...document.querySelectorAll("[data-history-entry]")];
+            const empty = document.querySelector("[data-history-empty]");
+
+            if (!search) return;
+
+            search.addEventListener("input", () => {
+                const query = search.value.trim().toLowerCase();
+                let visible = 0;
+
+                rows.forEach(row => {
+                    const match = row.dataset.search.includes(query);
+                    row.hidden = !match;
+                    if (match) visible++;
+                });
+
+                if (empty) empty.hidden = visible !== 0;
+            });
+        })();
+    </script>
+}

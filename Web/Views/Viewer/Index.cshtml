@@ -1,0 +1,108 @@
+﻿@model Web.Models.ViewerViewModel
+
+@{
+    ViewData["Title"] = "Viewer";
+}
+
+<div class="cc-topbar">
+    <div>
+        <h1 class="cc-page-title">Drawing viewer</h1>
+        <p class="cc-page-meta">@Model.FileName</p>
+    </div>
+    <div class="cc-files-actions">
+        <a asp-controller="Files" asp-action="Index" asp-route-id="@Model.FileId"
+           class="cc-btn cc-btn-ghost">Back to files</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="cc-alert cc-alert-error" role="alert">
+        @Model.ErrorMessage
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(Model.WarningMessage))
+    {
+        <div class="cc-alert cc-alert-note" role="status">
+            @Model.WarningMessage
+        </div>
+    }
+
+    <section class="cc-panel cc-files-panel">
+        <div class="cc-panel-header">
+            <h2 class="cc-panel-title">Drawing information</h2>
+            <span class="cc-chip @(Model.IsVerified ? "cc-files-ok" : "cc-files-warn")">
+                @(Model.IsVerified ? "Verified" : "Unverified")
+            </span>
+        </div>
+
+        <dl class="cc-files-summary">
+            <div>
+                <dt>File type</dt>
+                <dd>@Model.FileKind</dd>
+            </div>
+            <div>
+                <dt>Units</dt>
+                <dd>@(Model.ConfirmedUnit ?? "Not confirmed")</dd>
+            </div>
+            <div>
+                <dt>Scale factor</dt>
+                <dd>@(Model.ScaleFactor?.ToString("0.######") ?? "Not set")</dd>
+            </div>
+            <div>
+                <dt>Unit confirmation</dt>
+                <dd>@(Model.IsUnitsConfirmed ? "Confirmed" : "Pending")</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="cc-panel cc-files-panel cc-viewer-panel"
+             data-viewer
+             data-scene='@Html.Raw(Model.SceneJson)'>
+        <div class="cc-panel-header">
+            <h2 class="cc-panel-title">Canvas</h2>
+            <span class="cc-page-meta" data-viewer-status role="status" aria-live="polite">
+                Loading drawing...
+            </span>
+        </div>
+
+        <div class="cc-toolbar" role="toolbar" aria-label="Drawing viewer tools">
+            <button type="button" class="cc-tool-btn" data-viewer-action="fit">
+                <span class="cc-tool-icon" aria-hidden="true">⌗</span>
+                Fit
+            </button>
+            <button type="button" class="cc-tool-btn" data-viewer-action="zoom-in">
+                <span class="cc-tool-icon" aria-hidden="true">＋</span>
+                Zoom in
+            </button>
+            <button type="button" class="cc-tool-btn" data-viewer-action="zoom-out">
+                <span class="cc-tool-icon" aria-hidden="true">−</span>
+                Zoom out
+            </button>
+            <button type="button" class="cc-tool-btn" data-viewer-action="reset">
+                <span class="cc-tool-icon" aria-hidden="true">↺</span>
+                Reset
+            </button>
+        </div>
+
+        <div class="cc-viewer" data-viewer-surface>
+            <canvas data-viewer-canvas
+                    role="img"
+                    aria-label="CAD drawing preview">
+            </canvas>
+            <div class="cc-preview-empty" data-viewer-empty hidden>
+                No drawable geometry is available.
+            </div>
+        </div>
+
+        <p class="cc-page-meta">
+            Scroll to zoom. Drag to pan. Use Fit to show the complete drawing.
+        </p>
+    </section>
+}
+
+@section Scripts {
+    <script src="~/js/viewer.js" asp-append-version="true"></script>
+}

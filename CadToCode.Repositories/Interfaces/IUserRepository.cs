@@ -11,4 +11,5 @@ public interface IUserRepository
     Task<bool> AnyUserExistsAsync();
     Task<User> AddAsync(User user);
     Task UpdateLastLoginAsync(int id);
+    Task UpdateAsync(User user);
 }
