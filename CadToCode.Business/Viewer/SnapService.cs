@@ -95,19 +95,20 @@ public sealed class SnapService
 
                     break;
             }
-
-            if (modes.HasFlag(SnapModes.Intersection))
-            {
-                AddIntersections(segments, cursor, tolerance, candidates);
-            }
-
-            return candidates
-                .Where(candidate => candidate.Distance <= tolerance)
-                .OrderBy(candidate => candidate.Distance)
-                .ThenBy(candidate => Priority(candidate.Kind))
-                .FirstOrDefault();
         }
+
+        if (modes.HasFlag(SnapModes.Intersection))
+        {
+            AddIntersections(segments, cursor, tolerance, candidates);
+        }
+
+        return candidates
+            .Where(candidate => candidate.Distance <= tolerance)
+            .OrderBy(candidate => candidate.Distance)
+            .ThenBy(candidate => Priority(candidate.Kind))
+            .FirstOrDefault();
     }
+
     private static void AddLine(
         LineEntity line,
         Point2 cursor,
