@@ -39,6 +39,7 @@ public static class OperationParameterKeys
     public const string PartNumber = "part-number";
     public const string Revision = "revision";
     public const string Title = "title";
+    public const string Notes = "notes";
 }
 
 public static class SheetSizes

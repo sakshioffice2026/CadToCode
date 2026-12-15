@@ -1,4 +1,8 @@
+using CadToCode.Business.Geometry;
+using CadToCode.Business.History;
 using CadToCode.Business.Interfaces;
+using CadToCode.Business.Jobs;
+using CadToCode.Business.Operations;
 
 using CadToCode.Business.Sandbox;
 using CadToCode.Business.Services;
@@ -21,6 +25,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -162,6 +167,21 @@ builder.Services.AddSingleton<IPartDrawingTemplate, HubTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, ImpellerTemplate>();
 builder.Services.AddSingleton<IPartDrawingTemplate, BlowerDetailsTemplate>();
 builder.Services.AddScoped<FabricationDrawingService>();
+
+// Linework operations. Every IOperation in the Business assembly is registered here,
+// so a new operation needs no change to this file.
+builder.Services.AddScoped<DxfDocumentReader>();
+foreach (var operationType in typeof(IOperation).Assembly.GetTypes()
+             .Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IOperation).IsAssignableFrom(t)))
+{
+    builder.Services.AddScoped(typeof(IOperation), operationType);
+}
+
+builder.Services.AddScoped<IOperationRegistry, OperationRegistry>();
+builder.Services.AddScoped<IHashChainService, HashChainService>();
+builder.Services.AddSingleton<IJobQueue, JobQueue>();
+builder.Services.AddHostedService<JobRunnerService>();
+
 var app = builder.Build();
 
 {

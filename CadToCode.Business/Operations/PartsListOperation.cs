@@ -1,6 +1,7 @@
 using System.Globalization;
 using CadToCode.Business.Geometry;
 using CadToCode.Database.Enums;
+using CadToCode.Models.Constants;
 using CadToCode.Models.Dtos;
 
 namespace CadToCode.Business.Operations;
@@ -10,35 +11,29 @@ public sealed class PartsListOperation : IOperation
     private const double RelativeTolerance = 0.001;
     private const double LengthFloorMm = 0.05;
 
-    private readonly DxfDocumentReader _reader;
+    public string Key => OperationKeys.PartsList;
 
-    public PartsListOperation(DxfDocumentReader reader)
+    public string DisplayName => "Parts list";
+
+    public IReadOnlyCollection<FileKind> SupportedKinds { get; } = new[] { FileKind.Dxf };
+
+    public IReadOnlyList<OperationInputSpec> GetInputs(FileKind kind) => Array.Empty<OperationInputSpec>();
+
+    public string? Validate(OperationContext context) =>
+        context.HasGeometry ? null : "The drawing could not be read.";
+
+    public Task<OperationOutcome> ExecuteAsync(OperationContext context, CancellationToken cancellationToken = default)
     {
-        _reader = reader;
-    }
-
-    public string Key => "parts-list";
-
-    public string Name => "Parts list";
-
-    public bool Supports(FileKind kind) => kind == FileKind.Dxf;
-
-    public async Task<OperationResultDto> RunAsync(OperationContext context, CancellationToken cancellationToken = default)
-    {
-        CadDocument document;
-        try
+        var document = context.Document;
+        if (document is null)
         {
-            document = await _reader.ReadAsync(context.Content, context.MillimetersPerUnit, cancellationToken);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return OperationResultDto.Failed(ex.Message);
+            return Task.FromResult(OperationOutcome.Failed("The drawing could not be read."));
         }
 
         var loops = LoopBuilder.Build(document, cancellationToken);
         if (loops.Regions.Count == 0)
         {
-            return OperationResultDto.Failed("No closed outlines were found in the drawing.");
+            return Task.FromResult(OperationOutcome.Failed("No closed outlines were found in the drawing."));
         }
 
         var groups = new List<Group>();
@@ -62,9 +57,9 @@ public sealed class PartsListOperation : IOperation
         var result = new OperationResultDto
         {
             Success = true,
-            Operation = Name,
-            FileId = context.FileId,
-            IsVerified = context.Kind == FileKind.Dxf,
+            Operation = DisplayName,
+            FileId = context.File.Id,
+            IsVerified = context.File.Kind == FileKind.Dxf,
             Columns = new List<string> { "Item", "Qty", "Length (mm)", "Width (mm)", "Net area (mm2)", "Cut length (mm)", "Holes", "Layer" },
             Warnings = document.Warnings.ToList()
         };
@@ -107,7 +102,7 @@ public sealed class PartsListOperation : IOperation
             Detail = $"{loops.DuplicatesRemoved} removed"
         });
 
-        return result;
+        return Task.FromResult(new OperationOutcome { Result = result });
     }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
