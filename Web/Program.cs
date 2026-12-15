@@ -1,3 +1,4 @@
+using CadToCode.Business.Conversion;
 using CadToCode.Business.Geometry;
 using CadToCode.Business.History;
 using CadToCode.Business.Interfaces;
@@ -181,7 +182,19 @@ builder.Services.AddScoped<IOperationRegistry, OperationRegistry>();
 builder.Services.AddScoped<IHashChainService, HashChainService>();
 builder.Services.AddSingleton<IJobQueue, JobQueue>();
 builder.Services.AddHostedService<JobRunnerService>();
+builder.Services.AddHostedService<JobRunnerService>();
 
+// Linework conversion. Every IFormatConverter in the Business assembly is registered here,
+// so a new converter needs no change to this file.
+builder.Services.AddSingleton<IDwgEngine, OdaDwgEngine>();
+builder.Services.AddScoped<ICadSourceReader, CadSourceReader>();
+foreach (var converterType in typeof(IFormatConverter).Assembly.GetTypes()
+             .Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IFormatConverter).IsAssignableFrom(t)))
+{
+    builder.Services.AddScoped(typeof(IFormatConverter), converterType);
+}
+
+builder.Services.AddScoped<IConverterRegistry, ConverterRegistry>();
 var app = builder.Build();
 
 {
