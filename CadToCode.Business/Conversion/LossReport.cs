@@ -1,4 +1,5 @@
-﻿namespace CadToCode.Business.Conversion;
+﻿
+namespace CadToCode.Business.Conversion;
 
 public sealed class LossReport
 {
@@ -36,16 +37,17 @@ public sealed class LossReport
 
             if (!IsEquivalent)
             {
-                return "Geometric differences were detected.";
+                return "Geometric differences or verification limitations were detected.";
             }
 
-            return "No geometric differences were detected within the configured tolerance.";
+            return "No geometric differences were detected within the configured tolerance and available verification checks.";
         }
     }
 
     public static LossReport FromVerification(
         ConversionVerificationResult verification,
-        IEnumerable<string>? additionalWarnings = null)
+        IEnumerable<string>? additionalWarnings = null,
+        double? scaleErrorPercent = null)
     {
         ArgumentNullException.ThrowIfNull(verification);
 
@@ -59,11 +61,12 @@ public sealed class LossReport
         {
             IsVerified = verification.Success,
             IsEquivalent = verification.Success && verification.IsEquivalent,
-            SourceEntityCount = verification.SourceEntityCount,
-            OutputEntityCount = verification.ConvertedEntityCount,
+            SourceEntityCount = Math.Max(0, verification.SourceEntityCount),
+            OutputEntityCount = Math.Max(0, verification.ConvertedEntityCount),
             MaximumDeviationMillimeters =
                 verification.MaximumDeviationMillimeters,
             ToleranceMillimeters = verification.ToleranceMillimeters,
+            ScaleErrorPercent = scaleErrorPercent,
             Warnings = warnings
         };
     }

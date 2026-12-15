@@ -1,10 +1,14 @@
-﻿using CadToCode.Business.Geometry;
+﻿
+using CadToCode.Business.Geometry;
 
 namespace CadToCode.Business.Conversion;
 
 /// <summary>
-/// Compares the geometry read from a source DXF with geometry read from a converted DXF.
+/// Compares geometry read from a source DXF with geometry read from a converted DXF.
 /// Both documents are normalized to millimetres by DxfDocumentReader.
+///
+/// This verifier performs sampled geometric comparison and entity-type checks.
+/// It does not prove complete CAD structural equivalence.
 /// </summary>
 public sealed class ConversionVerifier
 {
@@ -25,13 +29,15 @@ public sealed class ConversionVerifier
         double toleranceMillimeters = 0.001,
         CancellationToken cancellationToken = default)
     {
-        if (!double.IsFinite(millimetersPerUnit) || millimetersPerUnit <= 0)
+        if (!double.IsFinite(millimetersPerUnit) ||
+            millimetersPerUnit <= 0)
         {
             return ConversionVerificationResult.Failed(
                 "A valid confirmed drawing scale is required.");
         }
 
-        if (!double.IsFinite(toleranceMillimeters) || toleranceMillimeters <= 0)
+        if (!double.IsFinite(toleranceMillimeters) ||
+            toleranceMillimeters <= 0)
         {
             return ConversionVerificationResult.Failed(
                 "The verification tolerance must be greater than zero.");
@@ -40,10 +46,14 @@ public sealed class ConversionVerifier
         try
         {
             var sourceDocument = await _reader.ReadAsync(
-                source, millimetersPerUnit, cancellationToken);
+                source,
+                millimetersPerUnit,
+                cancellationToken);
 
             var convertedDocument = await _reader.ReadAsync(
-                converted, millimetersPerUnit, cancellationToken);
+                converted,
+                millimetersPerUnit,
+                cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -57,29 +67,45 @@ public sealed class ConversionVerifier
             var sourcePoints = GetComparisonPoints(sourceDocument);
             var convertedPoints = GetComparisonPoints(convertedDocument);
 
-            if (sourcePoints.Count == 0 || convertedPoints.Count == 0)
+            if (sourcePoints.Count == 0 ||
+                convertedPoints.Count == 0)
             {
                 return ConversionVerificationResult.Failed(
                     "No comparable geometry could be extracted.");
             }
 
             var sourceToConverted = MaximumNearestDistance(
-                sourcePoints, convertedPoints, cancellationToken);
+                sourcePoints,
+                convertedPoints,
+                cancellationToken);
 
             var convertedToSource = MaximumNearestDistance(
-                convertedPoints, sourcePoints, cancellationToken);
+                convertedPoints,
+                sourcePoints,
+                cancellationToken);
 
             var maximumDeviation = Math.Max(
-                sourceToConverted, convertedToSource);
+                sourceToConverted,
+                convertedToSource);
 
             var sourceTypes = CountEntityTypes(sourceDocument);
             var convertedTypes = CountEntityTypes(convertedDocument);
 
             var entityTypesMatch = DictionariesEqual(
-                sourceTypes, convertedTypes);
+                sourceTypes,
+                convertedTypes);
+
+            var layersMatch = sourceDocument.Layers.SetEquals(
+                convertedDocument.Layers);
 
             var geometryMatches =
                 maximumDeviation <= toleranceMillimeters;
+
+            var readerWarnings = sourceDocument.Warnings
+                .Concat(convertedDocument.Warnings)
+                .Where(warning => !string.IsNullOrWhiteSpace(warning))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
 
             var warnings = new List<string>();
 
@@ -89,6 +115,12 @@ public sealed class ConversionVerifier
                     "The source and converted drawings contain different entity-type counts.");
             }
 
+            if (!layersMatch)
+            {
+                warnings.Add(
+                    "The source and converted drawings contain different layer sets.");
+            }
+
             if (!geometryMatches)
             {
                 warnings.Add(
@@ -96,13 +128,32 @@ public sealed class ConversionVerifier
                     $"allowed tolerance is {toleranceMillimeters:0.######} mm.");
             }
 
-            warnings.AddRange(sourceDocument.Warnings);
-            warnings.AddRange(convertedDocument.Warnings);
+            warnings.AddRange(readerWarnings);
+
+            // The reader reports approximated curves, truncated drawings and
+            // unsupported entities through its warnings. Such documents must
+            // not be declared equivalent by this sampled comparison.
+            var readerReportedLoss = readerWarnings.Length > 0;
+
+            var equivalent =
+                entityTypesMatch &&
+                layersMatch &&
+                geometryMatches &&
+                !readerReportedLoss;
+
+            if (readerReportedLoss)
+            {
+                warnings.Add(
+                    "Equivalence was not accepted because the DXF reader reported approximations, skipped content, or other limitations.");
+            }
+
+            warnings.Add(
+                "Verification uses sampled geometry and entity metadata; it does not establish complete CAD structural equivalence.");
 
             return new ConversionVerificationResult
             {
                 Success = true,
-                IsEquivalent = entityTypesMatch && geometryMatches,
+                IsEquivalent = equivalent,
                 SourceEntityCount = sourceDocument.Entities.Count,
                 ConvertedEntityCount = convertedDocument.Entities.Count,
                 SourceComparisonPointCount = sourcePoints.Count,
@@ -155,6 +206,7 @@ public sealed class ConversionVerifier
                             circle.Center.X + circle.Radius * Math.Cos(angle),
                             circle.Center.Y + circle.Radius * Math.Sin(angle)));
                     }
+
                     break;
 
                 case PolylineEntity polyline:
@@ -162,6 +214,7 @@ public sealed class ConversionVerifier
                     {
                         points.Add(vertex.Point);
                     }
+
                     break;
 
                 case TextEntity text:
@@ -197,7 +250,8 @@ public sealed class ConversionVerifier
     {
         var steps = Math.Max(
             2,
-            (int)Math.Ceiling(Math.Abs(arc.SweepAngle) / (Math.PI / 16)));
+            (int)Math.Ceiling(
+                Math.Abs(arc.SweepAngle) / (Math.PI / 16)));
 
         for (var i = 0; i <= steps; i++)
         {
@@ -242,7 +296,9 @@ public sealed class ConversionVerifier
                 }
             }
 
-            maximum = Math.Max(maximum, Math.Sqrt(nearestSquared));
+            maximum = Math.Max(
+                maximum,
+                Math.Sqrt(nearestSquared));
         }
 
         return maximum;

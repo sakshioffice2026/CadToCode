@@ -1,10 +1,11 @@
 using System.Globalization;
+using Vector2 = netDxf.Vector2;
 using System.Text.RegularExpressions;
 using CadToCode.Business.Interfaces;
 using CadToCode.Database.Enums;
 using CadToCode.Models.Enums;
-using IxMilia.Dxf;
 using netDxf;
+using Vector3 = netDxf.Vector3;
 using netDxf.Tables;
 using netDxf.Units;
 using UglyToad.PdfPig;
@@ -147,7 +148,13 @@ public sealed class PdfToDxfConverter : IFormatConverter
             warnings.Add($"The page is rotated {page.Rotation.Value} degrees. The rotation was ignored.");
         }
 
-        var document = new DxfDocument(version);
+        if (!DxfVersionMapping.TryToNetDxf(version, out var netVersion))
+        {
+            return ConversionOutput.Failed(
+                "This DXF version is not supported by netDxf.");
+        }
+
+        var document = new netDxf.DxfDocument(netVersion);
         document.DrawingVariables.InsUnits = DrawingUnits.Millimeters;
 
         var strokeLayer = new Layer(StrokeLayer);
@@ -160,7 +167,7 @@ public sealed class PdfToDxfConverter : IFormatConverter
         var fillOnly = 0;
         var curves = 0;
 
-        foreach (var path in page.Paths)
+        foreach (var path in page.ExperimentalAccess.Paths)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -324,27 +331,13 @@ public sealed class PdfToDxfConverter : IFormatConverter
 
     private static void Flatten(List<Vector2> points, PdfSubpath.BezierCurve curve, double k)
     {
-        var p0 = ToMm(curve.StartPoint, k);
-        var p1 = ToMm(curve.FirstControlPoint, k);
-        var p2 = ToMm(curve.SecondControlPoint, k);
-        var p3 = ToMm(curve.EndPoint, k);
+        const int steps = 24;
 
-        var controlLength = Distance(p0, p1) + Distance(p1, p2) + Distance(p2, p3);
-        var steps = Math.Clamp((int)Math.Ceiling(Math.Sqrt(controlLength / 0.5)), 4, 48);
-
-        for (var i = 1; i <= steps; i++)
+        foreach (var segment in curve.ToLines(steps))
         {
-            var t = (double)i / steps;
-            var u = 1.0 - t;
-            var a = u * u * u;
-            var b = 3.0 * u * u * t;
-            var c = 3.0 * u * t * t;
-            var d = t * t * t;
-
-            points.Add(new Vector2(
-                a * p0.X + b * p1.X + c * p2.X + d * p3.X,
-                a * p0.Y + b * p1.Y + c * p2.Y + d * p3.Y));
+            points.Add(ToMm(segment.To, k));
         }
+    
     }
 
     private static void RemoveRepeats(List<Vector2> points)

@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿
+using System.Security.Claims;
 using System.Text.Json;
 using CadToCode.Business.Conversion;
 using CadToCode.Business.Interfaces;
@@ -9,11 +10,12 @@ using CadToCode.Models.Enums;
 using CadToCode.Repositories.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Web.Models;
 
 namespace Web.Controllers;
 
 [Authorize]
-public class ConvertController : Controller
+public sealed class ConvertController : Controller
 {
     private const string OperatorRole = "Operator";
     private const string ConversionOperation = "conversion";
@@ -39,13 +41,26 @@ public class ConvertController : Controller
     }
 
     [HttpGet]
+    [Authorize(Roles = OperatorRole)]
     public async Task<IActionResult> Index(
         int fileId,
         CancellationToken cancellationToken)
     {
+        if (fileId <= 0)
+        {
+            return BadRequest();
+        }
+
+        var userId = GetCurrentUserId();
+
+        if (userId is null)
+        {
+            return Forbid();
+        }
+
         var file = await _unitOfWork.FileRecords.GetByIdAsync(
             fileId,
-            CurrentUserId(),
+            userId.Value,
             cancellationToken);
 
         if (file is null)
@@ -53,27 +68,23 @@ public class ConvertController : Controller
             return NotFound();
         }
 
-        if (!User.IsInRole(OperatorRole))
+        var model = new ConvertViewModel
         {
-            return Forbid();
-        }
+            FileId = file.Id,
+            FileName = file.OriginalFileName,
+            SourceKind = file.Kind.ToString(),
+            Targets = _converters.GetTargets(file.Kind)
+                .Select(target => new ConversionTargetViewModel
+                {
+                    Value = target,
+                    Label = target.Label()
+                })
+                .ToList(),
+            ErrorMessage = TempData["ConvertError"] as string,
+            SuccessMessage = TempData["ConvertSuccess"] as string
+        };
 
-        var targets = _converters.GetTargets(file.Kind);
-
-        ViewBag.FileId = file.Id;
-        ViewBag.FileName = file.OriginalFileName;
-        ViewBag.SourceKind = file.Kind.ToString();
-        ViewBag.Targets = targets
-            .Select(target => new
-            {
-                Value = target.ToString(),
-                Label = target.Label()
-            })
-            .ToList();
-        ViewBag.ErrorMessage = TempData["ConvertError"] as string;
-        ViewBag.SuccessMessage = TempData["ConvertSuccess"] as string;
-
-        return View();
+        return View(model);
     }
 
     [HttpPost]
@@ -84,11 +95,21 @@ public class ConvertController : Controller
         string? targetFormat,
         CancellationToken cancellationToken)
     {
-        var userId = CurrentUserId();
+        if (fileId <= 0)
+        {
+            return BadRequest();
+        }
+
+        var userId = GetCurrentUserId();
+
+        if (userId is null)
+        {
+            return Forbid();
+        }
 
         var file = await _unitOfWork.FileRecords.GetByIdAsync(
             fileId,
-            userId,
+            userId.Value,
             cancellationToken);
 
         if (file is null)
@@ -97,7 +118,10 @@ public class ConvertController : Controller
         }
 
         if (string.IsNullOrWhiteSpace(targetFormat)
-            || !Enum.TryParse<TargetFormat>(targetFormat, true, out var target)
+            || !Enum.TryParse<TargetFormat>(
+                targetFormat,
+                true,
+                out var target)
             || !Enum.IsDefined(target))
         {
             return Fail("Choose a valid output format.", fileId);
@@ -111,11 +135,12 @@ public class ConvertController : Controller
                 ? (double)file.ScaleFactor.Value
                 : 0;
         }
-        else if (file.ConfirmedUnit is not null)
+        else if (!string.IsNullOrWhiteSpace(file.ConfirmedUnit)
+                 && _unitResolver.TryGetMillimetersPerUnit(
+                     file.ConfirmedUnit,
+                     out var resolvedUnit))
         {
-            _unitResolver.TryGetMillimetersPerUnit(
-                file.ConfirmedUnit,
-                out millimetersPerUnit);
+            millimetersPerUnit = resolvedUnit;
         }
         else
         {
@@ -129,7 +154,7 @@ public class ConvertController : Controller
 
         var validationError = _converters.CheckRequest(context);
 
-        if (validationError is not null)
+        if (!string.IsNullOrWhiteSpace(validationError))
         {
             return Fail(validationError, fileId);
         }
@@ -147,42 +172,80 @@ public class ConvertController : Controller
             ScaleFactor = file.ScaleFactor,
             Status = OperationRunStatuses.Queued,
             TrustLevel = TrustLevel.Unverified,
-            RunByUserId = userId,
+            RunByUserId = userId.Value,
             CreatedAt = DateTime.UtcNow
         };
 
         try
         {
-            await _unitOfWork.OperationRuns.AddAsync(run, cancellationToken);
+            await _unitOfWork.OperationRuns.AddAsync(
+                run,
+                cancellationToken);
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Could not save conversion job for file {FileId}.", fileId);
-            return Fail("The conversion job could not be saved.", fileId);
+            _logger.LogError(
+                ex,
+                "Could not save conversion job for file {FileId}.",
+                fileId);
+
+            return Fail(
+                "The conversion job could not be saved. Please try again.",
+                fileId);
         }
 
         if (!_queue.TryEnqueue(run.Id))
         {
             run.Status = OperationRunStatuses.Failed;
-            run.ErrorMessage = "The job queue is full. Try again later.";
+            run.ErrorMessage =
+                "The job queue is full. Please try again later.";
 
             _unitOfWork.OperationRuns.Update(run);
-            await _unitOfWork.SaveChangesAsync(CancellationToken.None);
 
-            return Fail(run.ErrorMessage, fileId);
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(
+                    CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Could not update rejected conversion job {RunId}.",
+                    run.Id);
+            }
+
+            return Fail(
+                "The job queue is full. Please try again later.",
+                fileId);
         }
 
-        TempData["ConvertSuccess"] = "Conversion queued.";
-        return RedirectToAction(nameof(Index), new { fileId });
+        TempData["ConvertSuccess"] =
+            "Conversion queued. You can monitor its progress in the file operations.";
+
+        return RedirectToAction(
+            nameof(Index),
+            new { fileId });
     }
 
     private IActionResult Fail(string message, int fileId)
     {
         TempData["ConvertError"] = message;
-        return RedirectToAction(nameof(Index), new { fileId });
+
+        return RedirectToAction(
+            nameof(Index),
+            new { fileId });
     }
 
-    private int CurrentUserId() =>
-        int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private int? GetCurrentUserId()
+    {
+        var value = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        return int.TryParse(value, out var userId)
+            ? userId
+            : null;
+    }
 }

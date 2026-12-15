@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vector2 = netDxf.Vector2;
 using netDxf;
 using netDxf.Entities;
 using netDxf.Tables;

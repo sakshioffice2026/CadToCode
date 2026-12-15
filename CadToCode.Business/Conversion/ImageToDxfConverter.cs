@@ -1,17 +1,17 @@
 using System.Globalization;
+using Vector2 = netDxf.Vector2;
 using System.Text.RegularExpressions;
 using CadToCode.Business.Interfaces;
 using CadToCode.Business.Services;
 using CadToCode.Database.Enums;
-using CadToCode.Models.Enums;
 using IxMilia.Dxf;
+using CadToCode.Models.Enums;
 using netDxf;
 using netDxf.Tables;
-using netDxf.Units;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
-
+using netDxf.Units;
 namespace CadToCode.Business.Conversion;
 
 /// <summary>
@@ -170,7 +170,13 @@ public sealed class ImageToDxfConverter : IFormatConverter
         Vector2 ToMm(double px, double py) =>
             new(px * mmPerWorkingX, (workingHeight - py) * mmPerWorkingY);
 
-        var document = new DxfDocument(version);
+        if (!DxfVersionMapping.TryToNetDxf(version, out var netVersion))
+        {
+            return ConversionOutput.Failed(
+                "This DXF version is not supported by netDxf.");
+        }
+
+        var document = new netDxf.DxfDocument(netVersion);
         document.DrawingVariables.InsUnits = DrawingUnits.Millimeters;
 
         var edgeLayer = new Layer(EdgeLayer);

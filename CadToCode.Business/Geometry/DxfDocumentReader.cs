@@ -1,8 +1,10 @@
 using System.Text;
 using CadToCode.Business.Interfaces;
-using IxMilia.Dxf;
-using IxMilia.Dxf.Blocks;
+using CadToCode.Business.Geometry;
 using IxMilia.Dxf.Entities;
+using IxMilia.Dxf.Blocks;
+using IxMilia.Dxf;
+
 
 namespace CadToCode.Business.Geometry;
 

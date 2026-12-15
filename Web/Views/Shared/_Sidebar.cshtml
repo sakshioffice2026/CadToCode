@@ -5,7 +5,15 @@
     var isConvert = string.Equals(controller, "Convert", StringComparison.OrdinalIgnoreCase);
     var isHistory = string.Equals(controller, "History", StringComparison.OrdinalIgnoreCase);
     var isAccount = string.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase);
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+    var isFiles = string.Equals(
+        currentController,
+        "Files",
+        StringComparison.OrdinalIgnoreCase);
 }
+
 
 <aside class="cc-sidebar" aria-label="Main navigation">
     <nav>

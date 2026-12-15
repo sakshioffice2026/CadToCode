@@ -1,6 +1,6 @@
 ﻿using netDxf;
 using netDxf.Entities;
-
+using Vector3 = netDxf.Vector3;
 namespace CadToCode.Business.Services;
 
 public struct GeoBounds

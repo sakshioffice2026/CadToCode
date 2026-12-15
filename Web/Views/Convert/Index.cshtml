@@ -4,34 +4,39 @@
 @{
     ViewData["Title"] = "Convert";
 
-    var fileId = Model?.FileId ?? (int?)ViewBag.FileId ?? 0;
-    var fileName = Model?.FileName ?? (string?)ViewBag.FileName ?? "Selected file";
-    var sourceKind = Model?.SourceKind ?? (string?)ViewBag.SourceKind ?? string.Empty;
-    var targets = Model?.Targets ?? Array.Empty<Web.Models.ConversionTargetViewModel>();
+    var fileId = Model.FileId;
+    var fileName = Model.FileName;
+    var sourceKind = Model.SourceKind;
+    var targets = Model.Targets;
 }
 
 <div class="cc-topbar">
     <div>
         <h1 class="cc-page-title">Convert</h1>
-        <p class="cc-page-meta">Convert a drawing into another supported file format.</p>
+        <p class="cc-page-meta">
+            Convert a drawing into another supported file format.
+        </p>
     </div>
-    <a asp-controller="Files" asp-action="Index" asp-route-id="@fileId"
-       class="cc-btn cc-btn-ghost">Back to files</a>
+
+    <a asp-controller="Files"
+       asp-action="Index"
+       asp-route-id="@fileId"
+       class="cc-btn cc-btn-ghost">
+        Back to files
+    </a>
 </div>
 
-@if (!string.IsNullOrWhiteSpace(Model?.ErrorMessage) ||
-     !string.IsNullOrWhiteSpace((string?)TempData["ErrorMessage"]))
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
 {
     <div class="cc-alert cc-alert-error" role="alert">
-        @(Model?.ErrorMessage ?? TempData["ErrorMessage"])
+        @Model.ErrorMessage
     </div>
 }
 
-@if (!string.IsNullOrWhiteSpace(Model?.SuccessMessage) ||
-     !string.IsNullOrWhiteSpace((string?)TempData["SuccessMessage"]))
+@if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
 {
     <div class="cc-alert cc-alert-success" role="status">
-        @(Model?.SuccessMessage ?? TempData["SuccessMessage"])
+        @Model.SuccessMessage
     </div>
 }
 
@@ -51,20 +56,39 @@
     }
     else
     {
-        <form asp-controller="Convert" asp-action="Start" method="post">
+        <form asp-controller="Convert"
+              asp-action="Start"
+              method="post"
+              data-convert-form>
+
             @Html.AntiForgeryToken()
-            <input type="hidden" name="fileId" value="@fileId" />
+
+            <input type="hidden"
+                   name="fileId"
+                   value="@fileId" />
+
+            <div data-convert-error
+                 class="cc-alert cc-alert-error"
+                 role="alert"
+                 hidden>
+            </div>
 
             <div class="cc-files-units">
                 <label for="targetFormat">
                     Output format
-                    <select id="targetFormat" name="targetFormat"
-                            class="cc-inline-input" required>
+
+                    <select id="targetFormat"
+                            name="targetFormat"
+                            class="cc-inline-input"
+                            data-convert-target
+                            required>
+
                         <option value="">Choose a format</option>
+
                         @foreach (var target in targets)
                         {
                             <option value="@target.Value"
-                                    selected="@(Model?.SelectedTarget == target.Value)">
+                                    selected="@(Model.SelectedTarget == target.Value ? "selected" : null)">
                                 @target.Label
                             </option>
                         }
@@ -80,13 +104,24 @@
             }
 
             <div class="cc-files-actions">
-                <button type="submit" class="cc-btn cc-btn-primary"
+                <button type="submit"
+                        class="cc-btn cc-btn-primary"
+                        data-convert-submit
                         disabled="@(targets.Count == 0)">
                     Start conversion
                 </button>
-                <a asp-controller="Files" asp-action="Index" asp-route-id="@fileId"
-                   class="cc-btn cc-btn-ghost">Cancel</a>
+
+                <a asp-controller="Files"
+                   asp-action="Index"
+                   asp-route-id="@fileId"
+                   class="cc-btn cc-btn-ghost">
+                    Cancel
+                </a>
             </div>
         </form>
     }
 </section>
+
+@section Scripts {
+    <script src="~/js/convert.js" asp-append-version="true"></script>
+}

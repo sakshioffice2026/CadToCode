@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using CadToCode.Business.Interfaces;
 using CadToCode.Database.Enums;
 using CadToCode.Models.Enums;
-using IxMilia.Dxf;
 using netDxf;
 
 namespace CadToCode.Business.Conversion;
@@ -76,7 +75,13 @@ public sealed class DxfVersionConverter : IFormatConverter
         byte[] bytes;
         try
         {
-            document.DrawingVariables.AcadVer = version;
+            if (!DxfVersionMapping.TryToNetDxf(version, out var netVersion))
+            {
+                return ConversionOutput.Failed(
+                    "This DXF version is not supported by netDxf.");
+            }
+
+            document.DrawingVariables.AcadVer = netVersion;
 
             using var buffer = new MemoryStream();
             if (!document.Save(buffer))

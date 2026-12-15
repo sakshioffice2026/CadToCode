@@ -1,3 +1,4 @@
+
 using System.Security.Cryptography;
 using System.Text.Json;
 using CadToCode.Business.Conversion;
@@ -27,7 +28,10 @@ public sealed class JobRunnerService : BackgroundService
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<JobRunnerService> _logger;
 
-    public JobRunnerService(IJobQueue queue, IServiceScopeFactory scopes, ILogger<JobRunnerService> logger)
+    public JobRunnerService(
+        IJobQueue queue,
+        IServiceScopeFactory scopes,
+        ILogger<JobRunnerService> logger)
     {
         _queue = queue;
         _scopes = scopes;
@@ -71,6 +75,7 @@ public sealed class JobRunnerService : BackgroundService
         var unitOfWork = services.GetRequiredService<IUnitOfWork>();
 
         var run = await unitOfWork.OperationRuns.GetForRunnerAsync(runId, hostToken);
+
         if (run is null || run.Status != OperationRunStatuses.Queued)
         {
             return;
@@ -78,7 +83,13 @@ public sealed class JobRunnerService : BackgroundService
 
         if (_queue.IsCancelRequested(runId))
         {
-            await FinishAsync(services, unitOfWork, run, OperationRunStatuses.Cancelled, "Cancelled before it started.");
+            await FinishAsync(
+                services,
+                unitOfWork,
+                run,
+                OperationRunStatuses.Cancelled,
+                "Cancelled before it started.");
+
             return;
         }
 
@@ -86,12 +97,16 @@ public sealed class JobRunnerService : BackgroundService
 
         run.Status = OperationRunStatuses.Running;
         run.StartedAt = DateTime.UtcNow;
+
         unitOfWork.OperationRuns.Update(run);
         await unitOfWork.SaveChangesAsync(hostToken);
 
         try
         {
-            var outcome = string.Equals(run.Operation, "conversion", StringComparison.OrdinalIgnoreCase)
+            var outcome = string.Equals(
+                    run.Operation,
+                    "conversion",
+                    StringComparison.OrdinalIgnoreCase)
                 ? await RunConversionAsync(services, run, token)
                 : await RunOperationAsync(services, run, token);
 
@@ -107,16 +122,19 @@ public sealed class JobRunnerService : BackgroundService
                     SHA256.HashData(outcome.OutputBytes)).ToLowerInvariant();
 
                 using var buffer = new MemoryStream(outcome.OutputBytes);
+
                 run.OutputFilePath = await storage.SaveAsync(
                     buffer,
                     outcome.OutputFileName!,
                     token);
             }
 
-            run.TrustLevel = result.IsVerified &&
-                             run.FileRecord?.TrustLevel == TrustLevel.Verified
-                ? TrustLevel.Verified
-                : TrustLevel.Unverified;
+            run.TrustLevel =
+                result.IsVerified &&
+                (result.LossReport?.IsEquivalent ?? true) &&
+                run.FileRecord?.TrustLevel == TrustLevel.Verified
+                    ? TrustLevel.Verified
+                    : TrustLevel.Unverified;
 
             run.ResultJson = JsonSerializer.Serialize(result);
 
@@ -124,8 +142,12 @@ public sealed class JobRunnerService : BackgroundService
                 services,
                 unitOfWork,
                 run,
-                result.Success ? OperationRunStatuses.Done : OperationRunStatuses.Failed,
-                result.Success ? null : result.ErrorMessage ?? "The run failed.");
+                result.Success
+                    ? OperationRunStatuses.Done
+                    : OperationRunStatuses.Failed,
+                result.Success
+                    ? null
+                    : result.ErrorMessage ?? "The run failed.");
         }
         catch (OperationCanceledException) when (!hostToken.IsCancellationRequested)
         {
@@ -135,7 +157,9 @@ public sealed class JobRunnerService : BackgroundService
                 services,
                 unitOfWork,
                 run,
-                cancelled ? OperationRunStatuses.Cancelled : OperationRunStatuses.Failed,
+                cancelled
+                    ? OperationRunStatuses.Cancelled
+                    : OperationRunStatuses.Failed,
                 cancelled
                     ? "Cancelled by the user."
                     : "The operation took too long and was stopped.");
@@ -151,7 +175,11 @@ public sealed class JobRunnerService : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Run {RunId} ({Operation}) failed.", runId, run.Operation);
+            _logger.LogError(
+                ex,
+                "Run {RunId} ({Operation}) failed.",
+                runId,
+                run.Operation);
 
             await FinishAsync(
                 services,
@@ -168,9 +196,11 @@ public sealed class JobRunnerService : BackgroundService
         CancellationToken token)
     {
         var file = run.FileRecord;
+
         if (file is null)
         {
-            return OperationOutcome.Failed("The file for this conversion no longer exists.");
+            return OperationOutcome.Failed(
+                "The file for this conversion no longer exists.");
         }
 
         var parameters = ReadParameters(run.ParametersJson);
@@ -179,7 +209,8 @@ public sealed class JobRunnerService : BackgroundService
             !Enum.TryParse<TargetFormat>(targetText, true, out var target) ||
             !Enum.IsDefined(target))
         {
-            return OperationOutcome.Failed("The requested output format is invalid.");
+            return OperationOutcome.Failed(
+                "The requested output format is invalid.");
         }
 
         var units = services.GetRequiredService<IUnitResolver>();
@@ -193,7 +224,9 @@ public sealed class JobRunnerService : BackgroundService
         }
         else if (!string.IsNullOrWhiteSpace(file.ConfirmedUnit))
         {
-            units.TryGetMillimetersPerUnit(file.ConfirmedUnit, out millimetersPerUnit);
+            units.TryGetMillimetersPerUnit(
+                file.ConfirmedUnit,
+                out millimetersPerUnit);
         }
 
         var context = new ConversionContext(file, target)
@@ -211,9 +244,11 @@ public sealed class JobRunnerService : BackgroundService
         }
 
         var converter = registry.Find(file.Kind, target);
+
         if (converter is null)
         {
-            return OperationOutcome.Failed("The requested conversion is not available.");
+            return OperationOutcome.Failed(
+                "The requested conversion is not available.");
         }
 
         var conversion = await converter.ConvertAsync(context, token);
@@ -231,14 +266,72 @@ public sealed class JobRunnerService : BackgroundService
                 "The converter did not produce a valid output file.");
         }
 
+        var warnings = conversion.Warnings
+            .Where(warning => !string.IsNullOrWhiteSpace(warning))
+            .ToList();
+
+        if (conversion.ScaleErrorPercent.HasValue)
+        {
+            warnings.Add(
+                $"Estimated image scale error: {conversion.ScaleErrorPercent.Value:0.####}%.");
+        }
+
+        LossReport lossReport;
+
+        if (file.Kind == FileKind.Dxf && target.IsDxf())
+        {
+            var verification = await VerifyDxfOutputAsync(
+                services,
+                file.StoredFilePath,
+                conversion.OutputBytes,
+                millimetersPerUnit,
+                token);
+
+            var additionalWarnings = new List<string>(warnings);
+
+            if (!verification.Success &&
+                !string.IsNullOrWhiteSpace(verification.ErrorMessage))
+            {
+                additionalWarnings.Add(
+                    $"Independent verification could not be completed: {verification.ErrorMessage}");
+            }
+
+            lossReport = LossReport.FromVerification(
+                verification,
+                additionalWarnings);
+        }
+        else
+        {
+            warnings.Add(
+                "Independent geometric verification is not available for this source and output format.");
+
+            lossReport = LossReport.Unverified(
+                0,
+                0,
+                warnings,
+                conversion.ScaleErrorPercent);
+        }
+
         var result = new OperationResultDto
         {
             Success = true,
             Operation = "conversion",
             FileId = file.Id,
-            IsVerified = conversion.IsVerified,
-            Warnings = conversion.Warnings.ToList(),
-            Columns = new List<string> { "Output format", "Output file" },
+
+            // Verification means the independent comparison completed.
+            // Equivalence is represented separately in LossReport.
+            IsVerified = lossReport.IsVerified,
+
+            Warnings = lossReport.Warnings.ToList(),
+
+            LossReport = MapLossReport(lossReport),
+
+            Columns = new List<string>
+            {
+                "Output format",
+                "Output file"
+            },
+
             Rows = new List<List<string>>
             {
                 new()
@@ -247,6 +340,7 @@ public sealed class JobRunnerService : BackgroundService
                     conversion.OutputFileName
                 }
             },
+
             Checks = new List<OperationCheckDto>
             {
                 new()
@@ -258,25 +352,82 @@ public sealed class JobRunnerService : BackgroundService
                 new()
                 {
                     Name = "Geometric verification",
-                    Passed = conversion.IsVerified,
-                    Detail = conversion.IsVerified
-                        ? "The converter marked this output as verified."
-                        : "This output has not been independently verified."
+                    Passed = lossReport.IsVerified && lossReport.IsEquivalent,
+                    Detail = lossReport.Summary
                 }
             }
         };
-
-        if (conversion.ScaleErrorPercent.HasValue)
-        {
-            result.Warnings.Add(
-                $"Estimated image scale error: {conversion.ScaleErrorPercent.Value:0.####}%.");
-        }
 
         return new OperationOutcome
         {
             Result = result,
             OutputFileName = conversion.OutputFileName,
             OutputBytes = conversion.OutputBytes
+        };
+    }
+
+    private static async Task<ConversionVerificationResult> VerifyDxfOutputAsync(
+        IServiceProvider services,
+        string sourceFilePath,
+        byte[] outputBytes,
+        double millimetersPerUnit,
+        CancellationToken token)
+    {
+        try
+        {
+            var storage = services.GetRequiredService<IFileStorageService>();
+
+            var sourceStream = await storage.OpenReadAsync(
+                sourceFilePath,
+                token);
+
+            if (sourceStream is null)
+            {
+                return ConversionVerificationResult.Failed(
+                    "The original source file could not be opened.");
+            }
+
+            await using (sourceStream)
+            await using (var outputStream = new MemoryStream(outputBytes, writable: false))
+            {
+                var reader = new DxfDocumentReader(
+                    services.GetRequiredService<IDxfCompatibilityService>());
+
+                var verifier = new ConversionVerifier(reader);
+
+                return await verifier.VerifyAsync(
+                    sourceStream,
+                    outputStream,
+                    millimetersPerUnit,
+                    cancellationToken: token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return ConversionVerificationResult.Failed(
+                $"The independent verification process failed: {ex.Message}");
+        }
+    }
+
+    private static ConversionLossReportDto MapLossReport(
+        LossReport lossReport)
+    {
+        return new ConversionLossReportDto
+        {
+            IsVerified = lossReport.IsVerified,
+            IsEquivalent = lossReport.IsEquivalent,
+            SourceEntityCount = lossReport.SourceEntityCount,
+            OutputEntityCount = lossReport.OutputEntityCount,
+            MaximumDeviationMillimeters =
+                lossReport.MaximumDeviationMillimeters,
+            ToleranceMillimeters = lossReport.ToleranceMillimeters,
+            ScaleErrorPercent = lossReport.ScaleErrorPercent,
+            Warnings = lossReport.Warnings.ToList(),
+            UnsupportedFeatures = lossReport.UnsupportedFeatures.ToList()
         };
     }
 
@@ -294,9 +445,11 @@ public sealed class JobRunnerService : BackgroundService
         }
 
         var file = run.FileRecord;
+
         if (file is null)
         {
-            return OperationOutcome.Failed("The file for this run no longer exists.");
+            return OperationOutcome.Failed(
+                "The file for this run no longer exists.");
         }
 
         var units = services.GetRequiredService<IUnitResolver>();
@@ -313,7 +466,9 @@ public sealed class JobRunnerService : BackgroundService
         }
         else if (file.ConfirmedUnit is not null)
         {
-            units.TryGetMillimetersPerUnit(file.ConfirmedUnit, out millimetersPerUnit);
+            units.TryGetMillimetersPerUnit(
+                file.ConfirmedUnit,
+                out millimetersPerUnit);
         }
 
         CadDocument? document = null;
@@ -321,11 +476,15 @@ public sealed class JobRunnerService : BackgroundService
         if (file.Kind == FileKind.Dxf && millimetersPerUnit > 0)
         {
             var storage = services.GetRequiredService<IFileStorageService>();
-            var stream = await storage.OpenReadAsync(file.StoredFilePath, token);
+
+            var stream = await storage.OpenReadAsync(
+                file.StoredFilePath,
+                token);
 
             if (stream is null)
             {
-                return OperationOutcome.Failed("The stored file could not be found.");
+                return OperationOutcome.Failed(
+                    "The stored file could not be found.");
             }
 
             await using (stream)
@@ -333,7 +492,10 @@ public sealed class JobRunnerService : BackgroundService
                 var reader = new DxfDocumentReader(
                     services.GetRequiredService<IDxfCompatibilityService>());
 
-                document = await reader.ReadAsync(stream, millimetersPerUnit, token);
+                document = await reader.ReadAsync(
+                    stream,
+                    millimetersPerUnit,
+                    token);
             }
         }
 
@@ -344,6 +506,7 @@ public sealed class JobRunnerService : BackgroundService
         };
 
         var error = registry.CheckRequest(operation, context);
+
         if (error is not null)
         {
             return OperationOutcome.Failed(error);
@@ -369,15 +532,19 @@ public sealed class JobRunnerService : BackgroundService
     {
         try
         {
-            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json ?? "{}");
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                json ?? "{}");
 
             return parsed is null
                 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
+                : new Dictionary<string, string>(
+                    parsed,
+                    StringComparer.OrdinalIgnoreCase);
         }
         catch (JsonException)
         {
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -407,6 +574,7 @@ public sealed class JobRunnerService : BackgroundService
                 last?.EntryHash ?? OperationRunStatuses.GenesisHash);
 
             unitOfWork.OperationRuns.Update(run);
+
             await unitOfWork.SaveChangesAsync(CancellationToken.None);
         }
         finally
