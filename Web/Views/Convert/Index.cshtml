@@ -8,22 +8,24 @@
     var fileName = Model.FileName;
     var sourceKind = Model.SourceKind;
     var targets = Model.Targets;
+    var isImage = string.Equals(sourceKind, "Image", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="cc-topbar">
     <div>
         <h1 class="cc-page-title">Convert</h1>
-        <p class="cc-page-meta">
-            Convert a drawing into another supported file format.
-        </p>
+        <p class="cc-page-meta">Convert a single file to another format with a verification report.</p>
     </div>
 
-    <a asp-controller="Files"
-       asp-action="Index"
-       asp-route-id="@fileId"
-       class="cc-btn cc-btn-ghost">
-        Back to files
-    </a>
+    <div class="cc-chip-row">
+        <span class="cc-chip cc-chip-muted">One file at a time</span>
+        <a asp-controller="Files"
+           asp-action="Index"
+           asp-route-id="@fileId"
+           class="cc-btn cc-btn-ghost">
+            Back to files
+        </a>
+    </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
@@ -40,14 +42,7 @@
     </div>
 }
 
-<section class="cc-panel cc-files-panel">
-    <div class="cc-panel-header">
-        <h2 class="cc-panel-title">Source file</h2>
-        <span class="cc-chip">@sourceKind</span>
-    </div>
-
-    <p><strong>@fileName</strong></p>
-
+<section class="cc-panel cc-files-panel cc-convert-panel">
     @if (fileId <= 0)
     {
         <div class="cc-alert cc-alert-error" role="alert">
@@ -73,9 +68,18 @@
                  hidden>
             </div>
 
-            <div class="cc-files-units">
-                <label for="targetFormat">
-                    Output format
+            <div class="cc-convert-grid">
+                <div class="cc-convert-field">
+                    <span class="cc-field-label">File</span>
+                    <div class="cc-convert-file">
+                        <strong class="cc-mono">@fileName</strong>
+                        <span class="cc-chip">@sourceKind</span>
+                    </div>
+                    <span class="cc-field-hint">Change the file from Files.</span>
+                </div>
+
+                <div class="cc-convert-field">
+                    <label class="cc-field-label" for="targetFormat">Convert to</label>
 
                     <select id="targetFormat"
                             name="targetFormat"
@@ -93,8 +97,16 @@
                             </option>
                         }
                     </select>
-                </label>
+                    <span class="cc-field-hint">Only formats available for this file type are listed.</span>
+                </div>
             </div>
+
+            @if (isImage)
+            {
+                <div class="cc-alert cc-alert-note">
+                    <strong>Unverified.</strong> A drawing traced from an image is approximate. The scale comes from the known dimensions confirmed on the Files page.
+                </div>
+            }
 
             @if (targets.Count == 0)
             {
@@ -108,7 +120,7 @@
                         class="cc-btn cc-btn-primary"
                         data-convert-submit
                         disabled="@(targets.Count == 0)">
-                    Start conversion
+                    Convert
                 </button>
 
                 <a asp-controller="Files"
@@ -124,7 +136,7 @@
 
 @if (Model.ActiveRunId is not null && !string.IsNullOrWhiteSpace(Model.StatusUrl))
 {
-    <section class="cc-panel cc-files-panel"
+    <section class="cc-panel cc-files-panel cc-result-card"
              data-convert-run
              data-run-id="@Model.ActiveRunId"
              data-status-url="@Model.StatusUrl"
@@ -158,17 +170,27 @@
         <div data-convert-result hidden>
             <p data-convert-summary></p>
 
-            <dl class="cc-files-summary">
-                <dt>Source entities</dt>
-                <dd data-convert-source-count></dd>
-                <dt>Output entities</dt>
-                <dd data-convert-output-count></dd>
-                <dt>Dropped entities</dt>
-                <dd data-convert-dropped-count></dd>
-                <dt>Largest deviation</dt>
-                <dd data-convert-deviation></dd>
-                <dt data-convert-scale-label hidden>Scale error</dt>
-                <dd data-convert-scale hidden></dd>
+            <dl class="cc-stat-grid">
+                <div class="cc-stat">
+                    <dt>Source entities</dt>
+                    <dd class="cc-mono" data-convert-source-count></dd>
+                </div>
+                <div class="cc-stat">
+                    <dt>Output entities</dt>
+                    <dd class="cc-mono" data-convert-output-count></dd>
+                </div>
+                <div class="cc-stat">
+                    <dt>Dropped entities</dt>
+                    <dd class="cc-mono" data-convert-dropped-count></dd>
+                </div>
+                <div class="cc-stat">
+                    <dt>Largest deviation</dt>
+                    <dd class="cc-mono" data-convert-deviation></dd>
+                </div>
+                <div class="cc-stat" data-convert-scale-wrap>
+                    <dt data-convert-scale-label hidden>Scale error</dt>
+                    <dd class="cc-mono" data-convert-scale hidden></dd>
+                </div>
             </dl>
 
             <div data-convert-warnings></div>

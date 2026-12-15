@@ -1,22 +1,64 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    bool Is(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase);
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
     <title>@ViewData["Title"]</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/workbench.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/history.css" asp-append-version="true" />
 </head>
 <body>
-    <div class="cc-shell">
-        <partial name="_Sidebar" />
+    <header class="cc-appbar">
+        <div class="cc-appbar-inner">
+            <div class="cc-appbar-left">
+                <a class="cc-appbar-brand" asp-controller="Files" asp-action="Index">
+                    <span class="cc-appbar-mark" aria-hidden="true">C</span>
+                    <span class="cc-appbar-name">CadToCode</span>
+                </a>
 
-        <main class="cc-main" role="main">
-            @RenderBody()
-        </main>
-    </div>
+                <nav class="cc-appbar-nav" aria-label="Primary">
+                    <a class="cc-appbar-tab @(Is("Files") ? "active" : string.Empty)"
+                       asp-controller="Files" asp-action="Index"
+                       aria-current="@(Is("Files") ? "page" : null)">Files</a>
+                    <a class="cc-appbar-tab @(Is("Convert") ? "active" : string.Empty)"
+                       asp-controller="Convert" asp-action="Index"
+                       aria-current="@(Is("Convert") ? "page" : null)">Convert</a>
+                    <a class="cc-appbar-tab @(Is("Viewer") ? "active" : string.Empty)"
+                       asp-controller="Viewer" asp-action="Index"
+                       aria-current="@(Is("Viewer") ? "page" : null)">Viewer</a>
+                    <a class="cc-appbar-tab @(Is("History") ? "active" : string.Empty)"
+                       asp-controller="History" asp-action="Index"
+                       aria-current="@(Is("History") ? "page" : null)">History</a>
+                </nav>
+            </div>
+
+            <div class="cc-appbar-right">
+                <a class="cc-appbar-account @(Is("Account") ? "active" : string.Empty)"
+                   asp-controller="Account" asp-action="Profile"
+                   aria-current="@(Is("Account") ? "page" : null)">
+                    <span class="cc-appbar-account-label">Account</span>
+                    <span class="cc-appbar-account-name">@User.Identity?.Name</span>
+                </a>
+                <form asp-controller="Account" asp-action="Logout" method="post" class="cc-appbar-signout">
+                    <button type="submit" class="cc-appbar-signout-btn">Sign out</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="cc-main cc-main-wide" role="main">
+        @RenderBody()
+    </main>
 
     <div id="cc-toast" class="cc-toast" role="status" aria-live="polite" hidden></div>
 

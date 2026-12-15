@@ -6,21 +6,21 @@
 
 :root {
     /* Core palette */
-    --cc-bg: #0b0f19;
-    --cc-surface: #111827;
-    --cc-surface-raised: #162033;
-    --cc-surface-sunken: #0a0e18;
-    --cc-ink: #e8eefb;
-    --cc-ink-soft: #a6b3cc;
-    --cc-ink-faint: #6f7f9b;
-    --cc-line: #243047;
-    --cc-line-strong: #34425f;
-    --cc-ink-line: #1c2740;
+    --cc-bg: #0f1115;
+    --cc-surface: #161a20;
+    --cc-surface-raised: #1d222a;
+    --cc-surface-sunken: #0f1115;
+    --cc-ink: #e2e8f0;
+    --cc-ink-soft: #94a3b8;
+    --cc-ink-faint: #64748b;
+    --cc-line: #262c36;
+    --cc-line-strong: #363f4d;
+    --cc-ink-line: #1d222a;
     /* Brand */
-    --cc-accent: #ff7a59;
-    --cc-accent-deep: #ff9d84;
-    --cc-accent-soft: rgba(255, 122, 89, 0.18);
-    --cc-accent-glow: rgba(255, 122, 89, 0.35);
+    --cc-accent: #0ea5e9;
+    --cc-accent-deep: #38bdf8;
+    --cc-accent-soft: rgba(14, 165, 233, 0.15);
+    --cc-accent-glow: rgba(14, 165, 233, 0.35);
     --cc-cyan: #38bdf8;
     --cc-cyan-soft: rgba(56, 189, 248, 0.12);
     /* Status */
@@ -28,25 +28,25 @@
     --cc-warn: #fbbf24;
     --cc-bad: #f87171;
     /* Code tokens */
-    --cc-code-keyword: #ff8a6b;
+    --cc-code-keyword: #38bdf8;
     --cc-code-type: #5eead4;
     --cc-code-number: #fbbf24;
-    --cc-code-bool: #ff8a6b;
-    --cc-code-comment: #6b7a99;
-    --cc-code-text: #dbe5f7;
+    --cc-code-bool: #38bdf8;
+    --cc-code-comment: #64748b;
+    --cc-code-text: #e2e8f0;
     /* Schematic */
     --cc-part-fill: rgba(56, 189, 248, 0.10);
     --cc-part-fill-hover: rgba(56, 189, 248, 0.24);
     --cc-part-stroke: #38bdf8;
     /* Shape */
     --cc-radius: 0.75rem;
-    --cc-radius-sm: 0.45rem;
+    --cc-radius-sm: 0.5rem;
     /* Elevation */
     --cc-shadow-panel: 0 14px 34px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.025) inset;
-    --cc-shadow-glow: 0 0 0 1px rgba(255, 122, 89, 0.45), 0 8px 24px -8px rgba(255, 122, 89, 0.55);
+    --cc-shadow-glow: 0 0 0 1px rgba(14, 165, 233, 0.45), 0 8px 24px -8px rgba(14, 165, 233, 0.55);
     /* Type */
-    --cc-font-body: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-    --cc-font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", "SF Mono", Consolas, "Courier New", monospace;
+    --cc-font-body: "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    --cc-font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
     color-scheme: dark;
 }
 
@@ -58,8 +58,7 @@
 }
 
 body {
-    background: radial-gradient(1100px 560px at 88% -8%, rgba(255, 122, 89, 0.10), transparent 62%), radial-gradient(900px 520px at -8% 6%, rgba(56, 189, 248, 0.08), transparent 58%), var(--cc-bg);
-    background-attachment: fixed;
+    background: var(--cc-bg);
     color: var(--cc-ink);
     font-feature-settings: "cv11", "ss01";
     letter-spacing: -0.003em;

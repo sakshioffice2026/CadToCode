@@ -188,6 +188,9 @@
         var cancelButton = root.querySelector("[data-ops-cancel]");
         var statusLine = root.querySelector("[data-ops-status]");
         var resultBox = root.querySelector("[data-ops-result]");
+        var cardsBox = root.querySelector("[data-ops-cards]");
+        var countChip = document.querySelector("[data-ops-count]");
+        var idleText = canRun ? "Available" : "View only";
 
         var operations = [];
         var currentRunId = 0;
@@ -258,11 +261,82 @@
             return null;
         }
 
+        function syncSelection() {
+            var key = select ? select.value : "";
+
+            if (cardsBox) {
+                Array.prototype.forEach.call(cardsBox.children, function (card) {
+                    var on = card.getAttribute("data-op-key") === key;
+                    card.classList.toggle("selected", on);
+                    card.setAttribute("aria-checked", on ? "true" : "false");
+
+                    var state = card.querySelector("[data-op-state]");
+                    if (state) {
+                        state.textContent = on ? "Selected" : idleText;
+                    }
+                });
+            }
+
+            if (runButton) {
+                runButton.disabled = !canRun || !currentOperation();
+            }
+        }
+
+        function selectOperation(key) {
+            select.value = key;
+            renderInputs();
+            syncSelection();
+        }
+
+        function renderCards() {
+            if (!cardsBox) {
+                return;
+            }
+
+            clear(cardsBox);
+            operations.forEach(function (operation) {
+                var card = document.createElement("button");
+                card.type = "button";
+                card.className = "cc-op-card";
+                card.setAttribute("role", "radio");
+                card.setAttribute("aria-checked", "false");
+                card.setAttribute("data-op-key", operation.key);
+                card.disabled = !canRun;
+
+                var name = document.createElement("span");
+                name.className = "cc-op-name";
+                name.textContent = operation.name;
+
+                var state = document.createElement("span");
+                state.className = "cc-op-state";
+                state.setAttribute("data-op-state", "");
+                state.textContent = idleText;
+
+                card.appendChild(name);
+                card.appendChild(state);
+                card.addEventListener("click", function () {
+                    selectOperation(operation.key);
+                });
+                cardsBox.appendChild(card);
+            });
+        }
+
         function renderInputs() {
             clear(inputsBox);
             var operation = currentOperation();
             if (!operation) {
+                var idle = document.createElement("span");
+                idle.className = "cc-page-meta";
+                idle.textContent = "Select an operation to set its inputs.";
+                inputsBox.appendChild(idle);
                 return;
+            }
+
+            if (operation.inputs.length > 0) {
+                var heading = document.createElement("span");
+                heading.className = "cc-ops-inputs-label";
+                heading.textContent = "Inputs for " + operation.name;
+                inputsBox.appendChild(heading);
             }
 
             operation.inputs.forEach(function (spec) {
@@ -311,8 +385,13 @@
             if (!form) {
                 return;
             }
-            runButton.disabled = busy;
+            runButton.disabled = busy || !canRun || !currentOperation();
             select.disabled = busy;
+            if (cardsBox) {
+                Array.prototype.forEach.call(cardsBox.children, function (card) {
+                    card.disabled = busy || !canRun;
+                });
+            }
             cancelButton.hidden = !busy;
             cancelButton.disabled = false;
             Array.prototype.forEach.call(inputsBox.querySelectorAll("[data-ops-input]"), function (field) {
@@ -534,7 +613,10 @@
                 });
             });
 
-            select.addEventListener("change", renderInputs);
+            select.addEventListener("change", function () {
+                renderInputs();
+                syncSelection();
+            });
 
             cancelButton.addEventListener("click", function () {
                 if (!currentRunId) {
@@ -558,7 +640,19 @@
 
             operations = response.body.operations || [];
 
-            if (form && canRun && operations.length > 0) {
+            if (countChip && operations.length > 0) {
+                countChip.textContent = operations.length + (operations.length === 1
+                    ? " operation fits this file"
+                    : " operations fit this file");
+                countChip.hidden = false;
+            }
+
+            if (form && operations.length > 0) {
+                var placeholder = document.createElement("option");
+                placeholder.value = "";
+                placeholder.textContent = "Choose an operation";
+                select.appendChild(placeholder);
+
                 operations.forEach(function (operation) {
                     var option = document.createElement("option");
                     option.value = operation.key;
@@ -566,7 +660,10 @@
                     select.appendChild(option);
                 });
 
+                select.value = "";
+                renderCards();
                 renderInputs();
+                syncSelection();
                 form.hidden = false;
             } else if (form && canRun) {
                 setError("No operations are available for this file.");
@@ -581,4 +678,4 @@
     initUpload();
     initConfirm();
     initOperations();
-})();
+})();   

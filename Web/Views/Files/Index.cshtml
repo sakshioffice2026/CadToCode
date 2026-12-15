@@ -6,6 +6,14 @@
     var isDwg = current?.Kind == "Dwg";
     var units = new[] { "Millimeter", "Centimeter", "Meter", "Inch", "Foot" };
 
+    // Planned operations with no backend yet. Shown disabled, never runnable.
+    var later = new[]
+    {
+        "Fabrication drawings", "Clash check", "Flat pattern", "Cut list and nesting",
+        "Section and detail", "Compare revisions", "Clean-up", "Extract to table",
+        "Cost estimate", "Generate code", "Rebuild as design"
+    };
+
     string Size(long bytes) => bytes >= 1024 * 1024
         ? $"{bytes / 1024d / 1024d:0.0} MB"
         : $"{Math.Max(1, bytes / 1024)} KB";
@@ -14,8 +22,9 @@
 <div class="cc-topbar">
     <div>
         <h1 class="cc-page-title">Files</h1>
-        <p class="cc-page-meta">DXF, DWG, image or PDF. The type is read from the file content.</p>
+        <p class="cc-page-meta">Upload a drawing, image or PDF, confirm units and scale, then run an operation.</p>
     </div>
+    <span class="cc-chip cc-chip-info" data-ops-count hidden></span>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
@@ -27,49 +36,88 @@
     <div class="cc-alert cc-alert-success" role="status">@Model.SuccessMessage</div>
 }
 
-@if (Model.CanUpload)
-{
-    <form asp-controller="Files" asp-action="Upload" method="post" enctype="multipart/form-data"
-          data-files-upload data-max-mb="@Model.MaxFileSizeMb">
-        <label class="cc-files-drop" data-files-drop>
-            <input type="file" name="file" accept="@Model.AcceptAttribute" data-files-input required />
-            <strong>Drop a file here, or browse</strong>
-            <span class="cc-page-meta">Up to @Model.MaxFileSizeMb MB, one file at a time.</span>
-            <span class="cc-files-name" data-files-name hidden></span>
-        </label>
-        <div class="cc-files-actions">
-            <button type="submit" class="cc-btn cc-btn-primary" data-files-submit>Upload</button>
+<section class="cc-panel cc-files-panel">
+    @if (Model.CanUpload)
+    {
+        <form asp-controller="Files" asp-action="Upload" method="post" enctype="multipart/form-data"
+              class="cc-files-upload" data-files-upload data-max-mb="@Model.MaxFileSizeMb">
+            <label class="cc-files-drop" data-files-drop>
+                <input type="file" name="file" accept="@Model.AcceptAttribute" data-files-input required />
+                <span class="cc-files-drop-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5" /><path d="m7.5 7.5 4.5-4.5 4.5 4.5" /><path d="M12 3v13.5" /></svg>
+                </span>
+                <span class="cc-files-drop-text">
+                    <strong>Drop a file here, or browse from your computer</strong>
+                    <span class="cc-page-meta">DXF, DWG, image or PDF. The type is read from the file content. Up to @Model.MaxFileSizeMb MB, one file at a time.</span>
+                    <span class="cc-files-name" data-files-name hidden></span>
+                </span>
+            </label>
+            <div class="cc-files-actions">
+                <button type="submit" class="cc-btn cc-btn-primary" data-files-submit>Upload</button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <div class="cc-alert cc-alert-note">Your role is view only.</div>
+    }
+
+    @if (Model.Recent.Count > 0)
+    {
+        <div class="cc-files-recent">
+            <span class="cc-page-meta">Recent files</span>
+            <div class="cc-file-chips">
+                @foreach (var item in Model.Recent)
+                {
+                    <a class="cc-file-chip @(current is not null && current.Id == item.Id ? "active" : string.Empty)"
+                       asp-controller="Files" asp-action="Index" asp-route-id="@item.Id"
+                       aria-current="@(current is not null && current.Id == item.Id ? "true" : null)"
+                       title="@item.TypeLabel, @Size(item.FileSizeBytes)">
+                        <span class="cc-file-chip-dot @(item.IsUnitsConfirmed ? "ok" : "pending")" aria-hidden="true"></span>
+                        <span class="cc-file-chip-name">@item.FileName</span>
+                    </a>
+                }
+            </div>
         </div>
-    </form>
-}
-else
-{
-    <div class="cc-alert cc-alert-note">Your role is view only.</div>
-}
+    }
+</section>
 
 @if (current is not null)
 {
     <section class="cc-panel cc-files-panel">
         <div class="cc-panel-header">
-            <h2 class="cc-panel-title">@current.FileName</h2>
-            <span class="cc-chip @(current.IsVerified ? "cc-files-ok" : "cc-files-warn")">
-                @(current.IsVerified ? "Verified" : "Unverified")
-            </span>
+            <h2 class="cc-panel-title cc-mono">@current.FileName</h2>
+            <div class="cc-chip-row">
+                @if (isDwg)
+                {
+                    <span class="cc-chip cc-files-warn">Closed format</span>
+                }
+                <span class="cc-chip @(current.IsVerified ? "cc-files-ok" : "cc-files-warn")">
+                    @(current.IsVerified ? "Verified" : "Unverified")
+                </span>
+            </div>
         </div>
 
-        <dl class="cc-files-summary">
-            <div><dt>Type</dt><dd>@current.TypeLabel</dd></div>
-            <div><dt>Entities</dt><dd>@(current.EntityCount?.ToString("N0") ?? "-")</dd></div>
-            <div><dt>Layers</dt><dd>@(current.LayerCount?.ToString("N0") ?? "-")</dd></div>
-            <div>
+        <dl class="cc-stat-grid">
+            <div class="cc-stat"><dt>Type</dt><dd>@current.TypeLabel</dd></div>
+            <div class="cc-stat"><dt>Entities</dt><dd class="cc-mono">@(current.EntityCount?.ToString("N0") ?? "-")</dd></div>
+            <div class="cc-stat"><dt>Layers</dt><dd class="cc-mono">@(current.LayerCount?.ToString("N0") ?? "-")</dd></div>
+            <div class="cc-stat">
                 <dt>Size</dt>
-                <dd>
+                <dd class="cc-mono">
                     @if (current.Width is not null && current.Height is not null)
                     {
                         <span>@current.Width.Value.ToString("0.##") x @current.Height.Value.ToString("0.##") @(isImage ? "px" : "units")</span>
                     }
-                    <span class="cc-page-meta">@Size(current.FileSizeBytes)</span>
+                    else
+                    {
+                        <span>@Size(current.FileSizeBytes)</span>
+                    }
                 </dd>
+                @if (current.Width is not null && current.Height is not null)
+                {
+                    <span class="cc-stat-sub">@Size(current.FileSizeBytes)</span>
+                }
             </div>
         </dl>
 
@@ -78,18 +126,10 @@ else
             <div class="cc-alert cc-alert-note">@warning</div>
         }
 
-        @if (current.IsUnitsConfirmed)
-        {
-            <p>
-                <span class="cc-chip cc-files-ok">
-                    Confirmed: @(isImage ? $"{current.ScaleFactor:0.######} mm per pixel" : current.ConfirmedUnit)
-                </span>
-            </p>
-        }
-
         @if (Model.CanUpload)
         {
-            <form asp-controller="Files" asp-action="Confirm" method="post" data-files-confirm data-image="@(isImage ? "true" : "false")">
+            <form asp-controller="Files" asp-action="Confirm" method="post" class="cc-confirm"
+                  data-files-confirm data-image="@(isImage ? "true" : "false")">
                 <input type="hidden" name="Confirmation.FileId" value="@current.Id" />
 
                 @if (isImage)
@@ -97,31 +137,36 @@ else
                     <input type="hidden" name="Confirmation.Unit" value="Millimeter" />
                     <input type="hidden" name="Confirmation.ScaleFactor" value="1" />
 
-                    <p class="cc-page-meta">Pick two points on the image for each known dimension, then enter its length in mm.</p>
+                    <div class="cc-alert cc-alert-note">
+                        <strong>Unverified.</strong> Results from an image are approximate. Pick two points on the image for each known dimension, then enter its length in mm.
+                    </div>
 
                     <div class="cc-files-preview" data-files-preview>
                         <img src="@Url.Action("Preview", "Files", new { id = current.Id })" alt="Preview of @current.FileName" data-files-image />
                         <svg data-files-overlay aria-hidden="true"></svg>
                     </div>
 
-                    @for (var i = 0; i < 2; i++)
-                    {
-                        <div class="cc-files-dimension" data-files-dimension="@i">
-                            <button type="button" class="cc-btn cc-btn-ghost" data-files-pick>Pick points @(i + 1)</button>
-                            <span class="cc-page-meta" data-files-pixels>Not picked</span>
-                            <input type="hidden" name="Confirmation.KnownDimensions[@i].PixelLength" data-files-pixel-input />
-                            <label>
-                                Length (mm)
-                                <input type="number" class="cc-inline-input" name="Confirmation.KnownDimensions[@i].LengthMm"
-                                       min="0.000001" step="any" data-files-mm />
-                            </label>
-                        </div>
-                    }
+                    <div class="cc-dim-grid">
+                        @for (var i = 0; i < 2; i++)
+                        {
+                            <div class="cc-files-dimension" data-files-dimension="@i">
+                                <button type="button" class="cc-btn cc-btn-ghost" data-files-pick>Pick points @(i + 1)</button>
+                                <span class="cc-page-meta" data-files-pixels>Not picked</span>
+                                <input type="hidden" name="Confirmation.KnownDimensions[@i].PixelLength" data-files-pixel-input />
+                                <label>
+                                    Known dimension @(i + 1) (mm)
+                                    <input type="number" class="cc-inline-input" name="Confirmation.KnownDimensions[@i].LengthMm"
+                                           min="0.000001" step="any" data-files-mm />
+                                </label>
+                            </div>
+                        }
+                    </div>
                 }
-                else
-                {
-                    <div class="cc-files-units">
-                        <label>
+
+                <div class="cc-confirm-bar">
+                    @if (!isImage)
+                    {
+                        <label class="cc-confirm-field">
                             Units
                             <select class="cc-inline-input" name="Confirmation.Unit">
                                 @foreach (var unit in units)
@@ -130,10 +175,15 @@ else
                                 }
                             </select>
                         </label>
-                    </div>
-                }
+                    }
 
-                <div class="cc-files-actions">
+                    @if (current.IsUnitsConfirmed)
+                    {
+                        <span class="cc-chip cc-files-ok">
+                            Confirmed: @(isImage ? $"{current.ScaleFactor:0.######} mm per pixel" : current.ConfirmedUnit)
+                        </span>
+                    }
+
                     <button type="submit" class="cc-btn cc-btn-primary">
                         @(current.IsUnitsConfirmed ? (isImage ? "Update units and scale" : "Update units") : (isImage ? "Confirm units and scale" : "Confirm units"))
                     </button>
@@ -153,17 +203,19 @@ else
         @Html.AntiForgeryToken()
 
         <div class="cc-panel-header">
-            <h2 class="cc-panel-title">Operations</h2>
+            <h2 class="cc-panel-title">What do you want to do?</h2>
             <partial name="_ConvertMenu" model="current.Id" />
         </div>
 
         @if (isDwg)
         {
-            <div class="cc-alert cc-alert-note">DWG is a closed format. Convert the file to DXF before running an operation.</div>
+            <div class="cc-alert cc-alert-note">
+                <strong>Closed 2D drawing file.</strong> DWG is a closed format. Convert the file to DXF before running an operation.
+            </div>
         }
         else if (!current.IsUnitsConfirmed)
         {
-            <div class="cc-alert cc-alert-note">@(isImage ? "Confirm the scale" : "Confirm units") before running an operation.</div>
+            <div class="cc-alert cc-alert-note">@(isImage ? "Confirm the scale" : "Confirm units") above to unlock the operations for this file.</div>
         }
         else if (!Model.CanUpload)
         {
@@ -175,25 +227,22 @@ else
         @if (!isDwg && current.IsUnitsConfirmed)
         {
             <form data-ops-form hidden>
-                <div class="cc-files-units">
-                    <label>
-                        Operation
-                        <select class="cc-inline-input" data-ops-select></select>
-                    </label>
-                </div>
+                <div class="cc-op-grid" data-ops-cards role="radiogroup" aria-label="Operations"></div>
+                <select data-ops-select class="cc-visually-hidden" tabindex="-1" aria-hidden="true"></select>
 
-                <div class="cc-files-units" data-ops-inputs></div>
-
-                <div class="cc-files-actions">
-                    <button type="submit" class="cc-btn cc-btn-primary" data-ops-run>Run</button>
-                    <button type="button" class="cc-btn cc-btn-ghost" data-ops-cancel hidden>Cancel</button>
+                <div class="cc-ops-bar">
+                    <div class="cc-files-units cc-ops-inputs" data-ops-inputs></div>
+                    <div class="cc-files-actions">
+                        <button type="submit" class="cc-btn cc-btn-primary" data-ops-run>Run</button>
+                        <button type="button" class="cc-btn cc-btn-ghost" data-ops-cancel hidden>Cancel</button>
+                    </div>
                 </div>
             </form>
 
             <p class="cc-page-meta" data-ops-status role="status" aria-live="polite" hidden></p>
         }
 
-        <div data-ops-result hidden>
+        <div class="cc-result-card" data-ops-result hidden>
             <div class="cc-panel-header">
                 <h3 class="cc-panel-title" data-ops-result-title></h3>
                 <span class="cc-chip" data-ops-result-trust></span>
@@ -201,10 +250,12 @@ else
 
             <div data-ops-result-warnings></div>
 
-            <table class="cc-stats-table">
-                <thead><tr data-ops-result-head></tr></thead>
-                <tbody data-ops-result-body></tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="cc-stats-table">
+                    <thead><tr data-ops-result-head></tr></thead>
+                    <tbody data-ops-result-body></tbody>
+                </table>
+            </div>
 
             <ul class="cc-page-meta" data-ops-result-checks></ul>
 
@@ -217,36 +268,20 @@ else
     </section>
 }
 
-<section class="cc-panel cc-files-panel">
+<section class="cc-panel cc-files-panel cc-later">
     <div class="cc-panel-header">
-        <h2 class="cc-panel-title">Recent files</h2>
+        <h2 class="cc-panel-title">Later release</h2>
+        <span class="cc-page-meta">Planned for future updates</span>
     </div>
-
-    @if (Model.Recent.Count == 0)
-    {
-        <div class="cc-empty">
-            <p class="cc-empty-title">No files yet</p>
-        </div>
-    }
-    else
-    {
-        <table class="cc-stats-table">
-            <thead>
-                <tr><th>File</th><th>Type</th><th>Size</th><th>Units</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var item in Model.Recent)
-                {
-                    <tr>
-                        <td><a asp-controller="Files" asp-action="Index" asp-route-id="@item.Id">@item.FileName</a></td>
-                        <td>@item.TypeLabel</td>
-                        <td>@Size(item.FileSizeBytes)</td>
-                        <td>@(item.IsUnitsConfirmed ? "Confirmed" : "Not confirmed")</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    }
+    <div class="cc-later-grid">
+        @foreach (var name in later)
+        {
+            <div class="cc-later-item" aria-disabled="true">
+                <span class="cc-later-name">@name</span>
+                <span class="cc-page-meta">Not available yet</span>
+            </div>
+        }
+    </div>
 </section>
 
 @section Scripts {
