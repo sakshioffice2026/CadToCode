@@ -70,7 +70,7 @@ public sealed class JobRunnerService : BackgroundService
 
     private async Task ProcessAsync(int runId, CancellationToken hostToken)
     {
-        using var scope = _scopes.CreateScope();
+        await using var scope = _scopes.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var unitOfWork = services.GetRequiredService<IUnitOfWork>();
 

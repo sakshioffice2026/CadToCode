@@ -1,7 +1,9 @@
-﻿@model Web.Models.ViewerViewModel
+@model Web.Models.ViewerViewModel
 
 @{
     ViewData["Title"] = "Viewer";
+    var isImage = string.Equals(Model.Mode, "Image", StringComparison.OrdinalIgnoreCase);
+    var isPdf = string.Equals(Model.Mode, "Pdf", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="cc-topbar">
@@ -12,7 +14,10 @@
     <div class="cc-files-actions">
         <a asp-controller="Files" asp-action="Index" asp-route-id="@Model.FileId"
            class="cc-btn cc-btn-ghost">Back to files</a>
-        <partial name="_ConvertMenu" model="Model.FileId" />
+        @if (Model.CanConvert)
+        {
+            <partial name="_ConvertMenu" model="Model.FileId" />
+        }
     </div>
 </div>
 
@@ -31,9 +36,12 @@ else
         </div>
     }
 
-    <section class="cc-panel cc-files-panel">
+    <section class="cc-panel cc-files-panel cc-viewer-info">
         <div class="cc-panel-header">
-            <h2 class="cc-panel-title">Drawing information</h2>
+            <div>
+                <h2 class="cc-panel-title">File information</h2>
+                <p class="cc-page-meta">Details and verification status</p>
+            </div>
             <span class="cc-chip @(Model.IsVerified ? "cc-files-ok" : "cc-files-warn")">
                 @(Model.IsVerified ? "Verified" : "Unverified")
             </span>
@@ -45,65 +53,146 @@ else
                 <dd>@Model.FileKind</dd>
             </div>
             <div>
+                <dt>Entities</dt>
+                <dd>@Model.EntityCount.ToString("N0")</dd>
+            </div>
+            <div>
                 <dt>Units</dt>
                 <dd>@(Model.ConfirmedUnit ?? "Not confirmed")</dd>
             </div>
-            @if (Model.FileKind == "Image")
+            @if (isImage)
             {
+                <div>
+                    <dt>Image dimensions</dt>
+                    <dd>
+                        @(Model.ImageWidth is null || Model.ImageHeight is null
+                            ? "Unavailable"
+                            : $"{Model.ImageWidth:N0} × {Model.ImageHeight:N0} px")
+                    </dd>
+                </div>
                 <div>
                     <dt>Scale</dt>
                     <dd>@(Model.ScaleFactor is null ? "Not set" : $"{Model.ScaleFactor:0.######} mm per pixel")</dd>
                 </div>
             }
-            <div>
-                <dt>Unit confirmation</dt>
-                <dd>@(Model.IsUnitsConfirmed ? "Confirmed" : "Pending")</dd>
-            </div>
+            @if (Model.FileKind == "Dxf")
+            {
+                <div>
+                    <dt>Unit confirmation</dt>
+                    <dd>@(Model.IsUnitsConfirmed ? "Confirmed" : "Pending")</dd>
+                </div>
+            }
+            @if (isPdf)
+            {
+                <div>
+                    <dt>Pages</dt>
+                    <dd>@Model.PageCount.ToString("N0")</dd>
+                </div>
+            }
         </dl>
     </section>
 
-    <section class="cc-panel cc-files-panel cc-viewer-panel"
-             data-viewer
-             data-scene='@Html.Raw(Model.SceneJson)'>
+    <section class="cc-panel cc-files-panel cc-viewer-panel">
         <div class="cc-panel-header">
-            <h2 class="cc-panel-title">Canvas</h2>
-            <span class="cc-page-meta" data-viewer-status role="status" aria-live="polite">
-                Loading drawing...
-            </span>
-        </div>
-
-        <div class="cc-toolbar" role="toolbar" aria-label="Drawing viewer tools">
-            <button type="button" class="cc-tool-btn" data-viewer-action="fit">
-                <span class="cc-tool-icon" aria-hidden="true">⌗</span>
-                Fit
-            </button>
-            <button type="button" class="cc-tool-btn" data-viewer-action="zoom-in">
-                <span class="cc-tool-icon" aria-hidden="true">＋</span>
-                Zoom in
-            </button>
-            <button type="button" class="cc-tool-btn" data-viewer-action="zoom-out">
-                <span class="cc-tool-icon" aria-hidden="true">−</span>
-                Zoom out
-            </button>
-            <button type="button" class="cc-tool-btn" data-viewer-action="reset">
-                <span class="cc-tool-icon" aria-hidden="true">↺</span>
-                Reset
-            </button>
-        </div>
-
-        <div class="cc-viewer" data-viewer-surface>
-            <canvas data-viewer-canvas
-                    role="img"
-                    aria-label="CAD drawing preview">
-            </canvas>
-            <div class="cc-preview-empty" data-viewer-empty hidden>
-                No drawable geometry is available.
+            <div>
+                <h2 class="cc-panel-title">
+                    @(isImage ? "Image preview" : isPdf ? "PDF preview" : "Drawing canvas")
+                </h2>
+                <p class="cc-page-meta">
+                    @(isImage
+                        ? "Preview of the uploaded image"
+                        : isPdf
+                            ? $"Page {Model.PageNumber} of {Model.PageCount}"
+                            : "Interactive 2D drawing preview")
+                </p>
             </div>
+            @if (!isImage)
+            {
+                <span class="cc-page-meta" data-viewer-status role="status" aria-live="polite">
+                    Loading preview...
+                </span>
+            }
         </div>
 
-        <p class="cc-page-meta">
-            Scroll to zoom. Drag to pan. Use Fit to show the complete drawing.
-        </p>
+        @if (isImage && !string.IsNullOrWhiteSpace(Model.ImageUrl))
+        {
+            <div class="cc-viewer cc-viewer-image" data-viewer-image-surface>
+                <img src="@Model.ImageUrl"
+                     alt="Preview of @Model.FileName"
+                     loading="eager" />
+            </div>
+        }
+        else
+        {
+            @if (isPdf)
+            {
+                <div class="cc-toolbar cc-pdf-pagination" role="navigation" aria-label="PDF page navigation">
+                    @if (Model.PageNumber > 1)
+                    {
+                        <a class="cc-tool-btn"
+                           asp-controller="Viewer"
+                           asp-action="Index"
+                           asp-route-id="@Model.FileId"
+                           asp-route-page="@(Model.PageNumber - 1)">Previous page</a>
+                    }
+                    else
+                    {
+                        <span class="cc-tool-btn" aria-disabled="true">Previous page</span>
+                    }
+
+                    <span class="cc-page-meta">Page @Model.PageNumber / @Model.PageCount</span>
+
+                    @if (Model.PageNumber < Model.PageCount)
+                    {
+                        <a class="cc-tool-btn"
+                           asp-controller="Viewer"
+                           asp-action="Index"
+                           asp-route-id="@Model.FileId"
+                           asp-route-page="@(Model.PageNumber + 1)">Next page</a>
+                    }
+                    else
+                    {
+                        <span class="cc-tool-btn" aria-disabled="true">Next page</span>
+                    }
+                </div>
+            }
+
+            <div class="cc-toolbar" role="toolbar" aria-label="Drawing viewer tools">
+                <button type="button" class="cc-tool-btn" data-viewer-action="fit">
+                    <span class="cc-tool-icon" aria-hidden="true">⌗</span>
+                    Fit
+                </button>
+                <button type="button" class="cc-tool-btn" data-viewer-action="zoom-in">
+                    <span class="cc-tool-icon" aria-hidden="true">＋</span>
+                    Zoom in
+                </button>
+                <button type="button" class="cc-tool-btn" data-viewer-action="zoom-out">
+                    <span class="cc-tool-icon" aria-hidden="true">−</span>
+                    Zoom out
+                </button>
+                <button type="button" class="cc-tool-btn" data-viewer-action="reset">
+                    <span class="cc-tool-icon" aria-hidden="true">↺</span>
+                    Reset
+                </button>
+            </div>
+
+            <div class="cc-viewer"
+                 data-viewer
+                 data-scene='@Html.Raw(Model.SceneJson)'
+                 data-viewer-surface>
+                <canvas data-viewer-canvas
+                        role="img"
+                        aria-label="@(isPdf ? $"PDF page {Model.PageNumber} preview" : "CAD drawing preview")">
+                </canvas>
+                <div class="cc-preview-empty" data-viewer-empty hidden>
+                    No drawable geometry is available.
+                </div>
+            </div>
+
+            <p class="cc-page-meta">
+                Scroll to zoom. Drag to pan. Use Fit to show the complete preview.
+            </p>
+        }
     </section>
 }
 

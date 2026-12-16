@@ -301,7 +301,8 @@
                 card.setAttribute("role", "radio");
                 card.setAttribute("aria-checked", "false");
                 card.setAttribute("data-op-key", operation.key);
-                card.disabled = !canRun;
+                card.disabled = false;
+                card.setAttribute("aria-disabled", canRun ? "false" : "true");
 
                 var name = document.createElement("span");
                 name.className = "cc-op-name";
@@ -389,7 +390,8 @@
             select.disabled = busy;
             if (cardsBox) {
                 Array.prototype.forEach.call(cardsBox.children, function (card) {
-                    card.disabled = busy || !canRun;
+                    card.disabled = busy;
+                    card.setAttribute("aria-disabled", canRun ? "false" : "true");
                 });
             }
             cancelButton.hidden = !busy;
@@ -575,6 +577,10 @@
 
                 if (response.body.status === "Done") {
                     renderResult(response.body);
+                } else if (response.body.status === "Failed") {
+                    setError(response.body.error || "The latest operation failed.");
+                } else if (response.body.status === "Cancelled") {
+                    setStatus("The latest operation was cancelled.");
                 }
             });
         }
@@ -625,11 +631,22 @@
 
                 cancelButton.disabled = true;
                 setStatus("Cancelling...");
-                post(cancelUrl + "?runId=" + encodeURIComponent(currentRunId)).then(function (response) {
-                    if (!response.ok) {
-                        setError((response.body && response.body.error) || "The run could not be cancelled.");
-                    }
-                });
+
+                post(cancelUrl + "?runId=" + encodeURIComponent(currentRunId))
+                    .then(function (response) {
+                        if (!response.ok) {
+                            cancelButton.disabled = false;
+                            setError((response.body && response.body.error)
+                                || "The run could not be cancelled.");
+                            return;
+                        }
+
+                        setError("");
+                    })
+                    .catch(function () {
+                        cancelButton.disabled = false;
+                        setError("The cancellation request could not be completed. Check the run status.");
+                    });
             });
         }
 

@@ -1,4 +1,4 @@
-﻿@model Web.Models.HistoryViewModel
+@model Web.Models.HistoryViewModel
 @using System.Text.Json
 @{
     ViewData["Title"] = "History";
@@ -25,27 +25,22 @@
 <div class="cc-topbar">
     <div>
         <h1 class="cc-page-title">Operation history</h1>
-        <p class="cc-page-meta">A record of drawing operations, conversion runs and verification status.</p>
+        <p class="cc-page-meta">Review previous drawing operations, conversion runs and verification records.</p>
     </div>
+    <a asp-controller="Files" asp-action="Index" class="cc-btn cc-btn-primary">Open files</a>
 </div>
 
-<section class="cc-panel cc-files-panel cc-history">
+<section class="cc-panel cc-files-panel cc-history cc-history-integrity">
     <div class="cc-panel-header">
         <div>
             <h2 class="cc-panel-title">Audit chain integrity</h2>
-            <p class="cc-page-meta">
-                @Model.Integrity.CheckedEntries entries checked
-            </p>
+            <p class="cc-page-meta">@Model.Integrity.CheckedEntries entries checked</p>
         </div>
         <span class="cc-status @(Model.Integrity.IsIntact ? "cc-status-ok" : "cc-status-bad")">
             @(Model.Integrity.IsIntact ? "Chain intact" : "Chain broken")
         </span>
     </div>
-
-    <p class="cc-page-meta">
-        @Model.Integrity.Message
-    </p>
-
+    <p class="cc-page-meta">@Model.Integrity.Message</p>
     @if (!Model.Integrity.IsIntact && Model.Integrity.FirstBrokenEntryId.HasValue)
     {
         <div class="cc-alert cc-alert-error" role="alert">
@@ -55,13 +50,19 @@
 </section>
 
 <section class="cc-panel cc-files-panel cc-history">
-    <div class="cc-panel-header">
-        <h2 class="cc-panel-title">Recent activity</h2>
-        <input type="search"
-               class="cc-history-search"
-               placeholder="Search files or operations"
-               aria-label="Search history"
-               data-history-search />
+    <div class="cc-panel-header cc-history-heading">
+        <div>
+            <h2 class="cc-panel-title">Recent activity</h2>
+            <p class="cc-page-meta">Showing up to 100 recent records</p>
+        </div>
+        @if (Model.Entries.Count > 0)
+        {
+            <input type="search"
+                   class="cc-history-search"
+                   placeholder="Search files or operations"
+                   aria-label="Search history"
+                   data-history-search />
+        }
     </div>
 
     @if (Model.Entries.Count == 0)
@@ -69,9 +70,7 @@
         <div class="cc-history-empty">
             <h2>No activity yet</h2>
             <p>Uploaded files and completed operations will appear here.</p>
-            <a asp-controller="Files" asp-action="Index" class="cc-btn cc-btn-primary">
-                Open files
-            </a>
+            <a asp-controller="Files" asp-action="Index" class="cc-btn cc-btn-primary">Open files</a>
         </div>
     }
     else
@@ -82,46 +81,41 @@
         }
 
         <div class="cc-alert cc-alert-error" role="alert" data-history-error hidden></div>
-
-        <div class="table-responsive">
+        <div class="table-responsive cc-history-table-wrap">
             <table class="cc-stats-table cc-history-table">
                 <thead>
                     <tr>
-                        <th>Run</th>
-                        <th>File</th>
-                        <th>Operation</th>
-                        <th>Date</th>
-                        <th>Status</th>
-                        <th>Trust</th>
-                        <th>Output</th>
-                        <th>Actions</th>
+                        <th scope="col">Run</th>
+                        <th scope="col">File</th>
+                        <th scope="col">Operation</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Trust</th>
+                        <th scope="col">Output</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody data-history-rows>
                     @foreach (var entry in Model.Entries)
                     {
                         var statusClass = entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)
-                        ? "cc-status-ok"
-                        : entry.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
-                        || entry.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)
-                        ? "cc-status-bad"
-                        : "cc-status-warn";
+                            ? "cc-status-ok"
+                            : entry.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
+                              || entry.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)
+                                ? "cc-status-bad"
+                                : "cc-status-warn";
 
                         <tr data-history-entry
                             data-search="@($"{entry.FileName} {entry.Operation} {entry.Status} {entry.Id}".ToLowerInvariant())">
-                            <td>#@entry.Id</td>
+                            <td class="cc-history-run">#@entry.Id</td>
                             <td>
                                 <a class="cc-history-name"
                                    asp-controller="Files"
                                    asp-action="Index"
-                                   asp-route-id="@entry.FileId">
-                                    @entry.FileName
-                                </a>
+                                   asp-route-id="@entry.FileId">@entry.FileName</a>
                                 @if (!string.IsNullOrWhiteSpace(entry.ErrorMessage))
                                 {
-                                    <span class="cc-history-error" title="@entry.ErrorMessage">
-                                        @entry.ErrorMessage
-                                    </span>
+                                    <span class="cc-history-error" title="@entry.ErrorMessage">@entry.ErrorMessage</span>
                                 }
                             </td>
                             <td>@entry.Operation</td>
@@ -130,9 +124,7 @@
                                     @entry.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                                 </time>
                             </td>
-                            <td>
-                                <span class="cc-status @statusClass">@entry.Status</span>
-                            </td>
+                            <td><span class="cc-status @statusClass">@entry.Status</span></td>
                             <td>
                                 <span class="cc-status @(entry.IsVerified ? "cc-status-ok" : "cc-status-warn")">
                                     @(entry.IsVerified ? "Verified" : "Unverified")
@@ -141,22 +133,18 @@
                             <td>@(entry.HasOutput ? "Available" : "—")</td>
                             <td>
                                 <div class="cc-history-actions">
-                                    @if (isOperator
-                                                                && entry.HasOutput
-                                                                && entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase))
+                                    @if (isOperator && entry.HasOutput
+                                        && entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase))
                                     {
                                         <a class="cc-btn cc-btn-ghost"
                                            asp-controller="Files"
                                            asp-action="Download"
-                                           asp-route-runId="@entry.Id">
-                                            Download
-                                        </a>
+                                           asp-route-runId="@entry.Id">Download</a>
                                     }
 
-                                    @if (isOperator
-                                                                && (entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)
-                                                                || entry.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
-                                                                || entry.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)))
+                                    @if (isOperator && (entry.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)
+                                        || entry.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
+                                        || entry.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase)))
                                     {
                                         if (entry.Operation.Equals("conversion", StringComparison.OrdinalIgnoreCase))
                                         {
@@ -179,13 +167,14 @@
                                                     data-operation="@entry.Operation"
                                                     data-parameters="@entry.ParametersJson"
                                                     data-run-url="@Url.Action("Run", "Files")"
-                                                    data-next-url="@Url.Action("Index", "Files", new { id = entry.FileId })">
-                                                Re-run
-                                            </button>
+                                                    data-next-url="@Url.Action("Index", "Files", new { id = entry.FileId })">Re-run</button>
                                         }
                                     }
 
-                                    <partial name="_ConvertMenu" model="entry.FileId" />
+                                    @if (isOperator)
+                                    {
+                                        <partial name="_ConvertMenu" model="entry.FileId" />
+                                    }
                                 </div>
                             </td>
                         </tr>
@@ -193,10 +182,7 @@
                 </tbody>
             </table>
         </div>
-
-        <p class="cc-history-noresults" data-history-empty hidden>
-            No matching history entries.
-        </p>
+        <p class="cc-history-noresults" data-history-empty hidden>No matching history entries.</p>
     }
 </section>
 
@@ -207,20 +193,20 @@
             const rows = [...document.querySelectorAll("[data-history-entry]")];
             const empty = document.querySelector("[data-history-empty]");
 
-            if (!search) return;
+            if (search) {
+                search.addEventListener("input", () => {
+                    const query = search.value.trim().toLowerCase();
+                    let visible = 0;
 
-            search.addEventListener("input", () => {
-                const query = search.value.trim().toLowerCase();
-                let visible = 0;
+                    rows.forEach(row => {
+                        const match = row.dataset.search.includes(query);
+                        row.hidden = !match;
+                        if (match) visible++;
+                    });
 
-                rows.forEach(row => {
-                    const match = row.dataset.search.includes(query);
-                    row.hidden = !match;
-                    if (match) visible++;
+                    if (empty) empty.hidden = visible !== 0;
                 });
-
-                if (empty) empty.hidden = visible !== 0;
-            });
+            }
         })();
 
         (() => {
@@ -274,10 +260,9 @@
                         } catch {
                             // Keep the default message.
                         }
-
                         showError(message);
                     } catch {
-                        showError("The run could not be started.");
+                        showError("The run could not be started. Check your connection and try again.");
                     }
 
                     button.disabled = false;

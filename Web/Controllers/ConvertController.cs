@@ -49,7 +49,7 @@ public sealed class ConvertController : Controller
     {
         if (fileId <= 0)
         {
-            return BadRequest();
+            return RedirectToAction("Index", "Files");
         }
 
         var userId = GetCurrentUserId();

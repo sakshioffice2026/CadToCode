@@ -19,10 +19,11 @@
         : $"{Math.Max(1, bytes / 1024)} KB";
 }
 
-<div class="cc-topbar">
+<div class="cc-topbar cc-files-topbar">
     <div>
+        <p class="cc-eyebrow">WORKSPACE / FILE MANAGEMENT</p>
         <h1 class="cc-page-title">Files</h1>
-        <p class="cc-page-meta">Upload a drawing, image or PDF, confirm units and scale, then run an operation.</p>
+        <p class="cc-page-meta">Upload a 2D drawing file, image or PDF, confirm units and scale, then choose an available operation.</p>
     </div>
     <span class="cc-chip cc-chip-info" data-ops-count hidden></span>
 </div>
@@ -36,7 +37,14 @@
     <div class="cc-alert cc-alert-success" role="status">@Model.SuccessMessage</div>
 }
 
-<section class="cc-panel cc-files-panel">
+<section class="cc-panel cc-files-panel cc-upload-panel">
+    <div class="cc-panel-header">
+        <div>
+            <h2 class="cc-panel-title">Add a file</h2>
+            <p class="cc-page-meta">Choose a file to inspect its contents and prepare it for processing.</p>
+        </div>
+    </div>
+
     @if (Model.CanUpload)
     {
         <form asp-controller="Files" asp-action="Upload" method="post" enctype="multipart/form-data"
@@ -44,34 +52,37 @@
             <label class="cc-files-drop" data-files-drop>
                 <input type="file" name="file" accept="@Model.AcceptAttribute" data-files-input required />
                 <span class="cc-files-drop-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5" /><path d="m7.5 7.5 4.5-4.5 4.5 4.5" /><path d="M12 3v13.5" /></svg>
+                    <svg viewBox="0 0 24 24" focusable="false"><path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5" /><path d="m7.5 7.5 4.5-4.5 4.5 4.5" /><path d="M12 3v13.5" /></svg>
                 </span>
                 <span class="cc-files-drop-text">
                     <strong>Drop a file here, or browse from your computer</strong>
-                    <span class="cc-page-meta">DXF, DWG, image or PDF. The type is read from the file content. Up to @Model.MaxFileSizeMb MB, one file at a time.</span>
+                    <span class="cc-page-meta">DXF, DWG, image or PDF. File type is checked from its contents. Maximum @Model.MaxFileSizeMb MB, one file at a time.</span>
                     <span class="cc-files-name" data-files-name hidden></span>
                 </span>
             </label>
-            <div class="cc-files-actions">
-                <button type="submit" class="cc-btn cc-btn-primary" data-files-submit>Upload</button>
+            <div class="cc-files-actions cc-upload-actions">
+                <button type="submit" class="cc-btn cc-btn-primary" data-files-submit>Upload file</button>
             </div>
         </form>
     }
     else
     {
-        <div class="cc-alert cc-alert-note">Your role is view only.</div>
+        <div class="cc-alert cc-alert-note">Your role is view only. You can inspect available files but cannot upload or run operations.</div>
     }
 
     @if (Model.Recent.Count > 0)
     {
         <div class="cc-files-recent">
-            <span class="cc-page-meta">Recent files</span>
+            <div class="cc-section-heading">
+                <h3>Recent files</h3>
+                <span class="cc-page-meta">Your latest uploaded files</span>
+            </div>
             <div class="cc-file-chips">
                 @foreach (var item in Model.Recent)
                 {
                     <a class="cc-file-chip @(current is not null && current.Id == item.Id ? "active" : string.Empty)"
                        asp-controller="Files" asp-action="Index" asp-route-id="@item.Id"
-                       aria-current="@(current is not null && current.Id == item.Id ? "true" : null)"
+                       aria-current="@(current is not null && current.Id == item.Id ? "page" : null)"
                        title="@item.TypeLabel, @Size(item.FileSizeBytes)">
                         <span class="cc-file-chip-dot @(item.IsUnitsConfirmed ? "ok" : "pending")" aria-hidden="true"></span>
                         <span class="cc-file-chip-name">@item.FileName</span>
@@ -84,9 +95,12 @@
 
 @if (current is not null)
 {
-    <section class="cc-panel cc-files-panel">
+    <section class="cc-panel cc-files-panel cc-file-summary-panel">
         <div class="cc-panel-header">
-            <h2 class="cc-panel-title cc-mono">@current.FileName</h2>
+            <div>
+                <p class="cc-eyebrow">SELECTED FILE</p>
+                <h2 class="cc-panel-title cc-mono">@current.FileName</h2>
+            </div>
             <div class="cc-chip-row">
                 @if (isDwg)
                 {
@@ -98,12 +112,12 @@
             </div>
         </div>
 
-        <dl class="cc-stat-grid">
-            <div class="cc-stat"><dt>Type</dt><dd>@current.TypeLabel</dd></div>
+        <dl class="cc-stat-grid cc-file-stat-grid">
+            <div class="cc-stat"><dt>File type</dt><dd>@current.TypeLabel</dd></div>
             <div class="cc-stat"><dt>Entities</dt><dd class="cc-mono">@(current.EntityCount?.ToString("N0") ?? "-")</dd></div>
             <div class="cc-stat"><dt>Layers</dt><dd class="cc-mono">@(current.LayerCount?.ToString("N0") ?? "-")</dd></div>
             <div class="cc-stat">
-                <dt>Size</dt>
+                <dt>Dimensions / size</dt>
                 <dd class="cc-mono">
                     @if (current.Width is not null && current.Height is not null)
                     {
@@ -138,7 +152,7 @@
                     <input type="hidden" name="Confirmation.ScaleFactor" value="1" />
 
                     <div class="cc-alert cc-alert-note">
-                        <strong>Unverified.</strong> Results from an image are approximate. Pick two points on the image for each known dimension, then enter its length in mm.
+                        <strong>Image scale is unverified.</strong> Image-based results are approximate. Pick two points for each known dimension and enter its length in mm.
                     </div>
 
                     <div class="cc-files-preview" data-files-preview>
@@ -192,7 +206,7 @@
         }
     </section>
 
-    <section class="cc-panel cc-files-panel"
+    <section class="cc-panel cc-files-panel cc-operations-panel"
              data-ops
              data-file-id="@current.Id"
              data-can-run="@(Model.CanUpload && current.IsUnitsConfirmed && !isDwg ? "true" : "false")"
@@ -203,23 +217,27 @@
         @Html.AntiForgeryToken()
 
         <div class="cc-panel-header">
-            <h2 class="cc-panel-title">What do you want to do?</h2>
+            <div>
+                <p class="cc-eyebrow">AVAILABLE WORKFLOWS</p>
+                <h2 class="cc-panel-title">What do you want to do?</h2>
+                <p class="cc-page-meta">Only operations supported by this file and your access level can be run.</p>
+            </div>
             <partial name="_ConvertMenu" model="current.Id" />
         </div>
 
         @if (isDwg)
         {
             <div class="cc-alert cc-alert-note">
-                <strong>Closed 2D drawing file.</strong> DWG is a closed format. Convert the file to DXF before running an operation.
+                <strong>Closed 2D drawing file.</strong> A licensed converter is required to read this format. Convert it to DXF before running an operation.
             </div>
         }
         else if (!current.IsUnitsConfirmed)
         {
-            <div class="cc-alert cc-alert-note">@(isImage ? "Confirm the scale" : "Confirm units") above to unlock the operations for this file.</div>
+            <div class="cc-alert cc-alert-note">@(isImage ? "Confirm the image scale" : "Confirm drawing units") above to unlock the available operations.</div>
         }
         else if (!Model.CanUpload)
         {
-            <div class="cc-alert cc-alert-note">Your role is view only. You cannot run operations.</div>
+            <div class="cc-alert cc-alert-note">Your role is view only. You can review operations but cannot run them.</div>
         }
 
         <div data-ops-error class="cc-alert cc-alert-error" role="alert" hidden></div>
@@ -227,13 +245,13 @@
         @if (!isDwg && current.IsUnitsConfirmed)
         {
             <form data-ops-form hidden>
-                <div class="cc-op-grid" data-ops-cards role="radiogroup" aria-label="Operations"></div>
+                <div class="cc-op-grid" data-ops-cards role="radiogroup" aria-label="Available operations"></div>
                 <select data-ops-select class="cc-visually-hidden" tabindex="-1" aria-hidden="true"></select>
 
                 <div class="cc-ops-bar">
                     <div class="cc-files-units cc-ops-inputs" data-ops-inputs></div>
-                    <div class="cc-files-actions">
-                        <button type="submit" class="cc-btn cc-btn-primary" data-ops-run>Run</button>
+                    <div class="cc-files-actions cc-operation-actions">
+                        <button type="submit" class="cc-btn cc-btn-primary" data-ops-run>Run operation</button>
                         <button type="button" class="cc-btn cc-btn-ghost" data-ops-cancel hidden>Cancel</button>
                     </div>
                 </div>
@@ -259,7 +277,7 @@
 
             <ul class="cc-page-meta" data-ops-result-checks></ul>
 
-            <div class="cc-files-actions" data-ops-result-actions>
+            <div class="cc-files-actions cc-result-actions" data-ops-result-actions>
                 <a class="cc-btn cc-btn-primary" data-ops-download hidden>Download</a>
                 <a class="cc-btn cc-btn-ghost" data-ops-viewer hidden>Open in viewer</a>
                 <a class="cc-btn cc-btn-ghost" data-ops-convert hidden>Convert to</a>
@@ -270,8 +288,11 @@
 
 <section class="cc-panel cc-files-panel cc-later">
     <div class="cc-panel-header">
-        <h2 class="cc-panel-title">Later release</h2>
-        <span class="cc-page-meta">Planned for future updates</span>
+        <div>
+            <p class="cc-eyebrow">ROADMAP</p>
+            <h2 class="cc-panel-title">Later release</h2>
+            <p class="cc-page-meta">These capabilities are planned but are not available in the current release.</p>
+        </div>
     </div>
     <div class="cc-later-grid">
         @foreach (var name in later)
